@@ -14,7 +14,7 @@ const Header = () => {
     <button
       type="button"
       onClick={toggleLang}
-      className="flex items-center rounded-full border border-zinc-800 p-0.5 text-xs font-medium hover:border-zinc-600 transition-colors"
+      className="glass-chip flex items-center rounded-full p-0.5 text-xs font-medium"
       aria-label={t('switchLanguage')}
     >
       {LANGS.map((l) => (
@@ -37,7 +37,7 @@ const Header = () => {
   }
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-[#0a0a0a]/90 backdrop-blur-sm border-b border-zinc-900">
+    <header className="glass-bar fixed top-0 left-0 right-0 z-50">
       <nav className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8" aria-label={t('navLabel')}>
         <div className="flex items-center justify-between h-16">
           <Link

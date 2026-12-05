@@ -106,3 +106,81 @@ section {
 @media (prefers-reduced-motion: reduce) {
   .buddy-eyes, .buddy-antenna, .buddy-cursor { animation: none; }
 }
+
+/* ══ Vidrio oscuro ═══════════════════════════════════════════════
+   Paneles de vidrio ahumado: fondo translúcido con desenfoque, un filo de luz
+   de 1px (más brillante arriba a la izquierda, como si la luz viniera de ahí),
+   una línea de reflejo en el borde superior y sombra con profundidad real. */
+
+:root {
+  --glass-fill-top: rgba(255, 255, 255, 0.06);
+  --glass-fill-bottom: rgba(255, 255, 255, 0.012);
+  --glass-edge-hi: rgba(255, 255, 255, 0.55);
+  --glass-edge-mid: rgba(255, 255, 255, 0.1);
+  --glass-edge-lo: rgba(255, 255, 255, 0.05);
+}
+
+.glass,
+.glass-chip,
+.glass-bar {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, var(--glass-fill-top), var(--glass-fill-bottom));
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-color: transparent;
+}
+
+/* El filo: un borde en degradado recortado con máscara, para que sea solo la arista */
+.glass::before,
+.glass-chip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background:
+    linear-gradient(135deg, var(--glass-edge-hi) 0%, var(--glass-edge-mid) 22%, var(--glass-edge-lo) 55%, rgba(255, 255, 255, 0.18) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  opacity: 0.85;
+  transition: opacity 0.4s ease;
+}
+
+.glass {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.6),
+    0 24px 60px -24px rgba(0, 0, 0, 0.9);
+}
+.glass:hover::before,
+.glass-chip:hover::before { opacity: 1; }
+.glass:hover { --glass-edge-hi: rgba(255, 255, 255, 0.8); --glass-edge-mid: rgba(255, 255, 255, 0.16); }
+
+.glass-chip {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Barra del encabezado: vidrio con una sola arista inferior de luz */
+.glass-bar {
+  background: linear-gradient(180deg, rgba(10, 10, 10, 0.72), rgba(10, 10, 10, 0.55));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 32px -16px rgba(0, 0, 0, 0.9);
+}
+.glass-bar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35) 30%, rgba(255, 255, 255, 0.08) 70%, transparent);
+  pointer-events: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .glass-chip { background: rgba(24, 24, 27, 0.92); }
+  .glass-bar { background: rgba(10, 10, 10, 0.96); }
+}

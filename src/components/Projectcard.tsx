@@ -54,11 +54,10 @@ const ProjectCard = ({ project, image, featured = false, reverse = false, contai
       ref={ref}
       onMouseMove={onMouseMove}
       className={cn(
-        'group relative h-full overflow-hidden rounded-2xl border border-zinc-900 bg-zinc-950',
+        'glass group relative h-full overflow-hidden rounded-2xl',
         'transition-[transform,border-color,box-shadow] duration-300 ease-out',
-        'motion-safe:hover:-translate-y-1 hover:border-zinc-700',
-        'hover:shadow-[0_24px_60px_-24px_rgba(255,255,255,0.14)]',
-        featured
+        'motion-safe:hover:-translate-y-1',
+                featured
           ? cn('flex flex-col md:grid', reverse ? 'md:grid-cols-[1fr_1.1fr]' : 'md:grid-cols-[1.1fr_1fr]')
           : 'flex flex-col'
       )}
@@ -80,10 +79,10 @@ const ProjectCard = ({ project, image, featured = false, reverse = false, contai
             containImage ? 'bg-[#09090b]' : 'bg-zinc-900',
             featured
               ? cn(
-                  'md:aspect-auto md:h-full md:min-h-[22rem] border-b md:border-b-0 border-zinc-900',
+                  'md:aspect-auto md:h-full md:min-h-[22rem] border-b md:border-b-0 border-white/10',
                   reverse ? 'md:order-last md:border-l' : 'md:border-r'
                 )
-              : 'border-b border-zinc-900'
+              : 'border-b border-white/10'
           )}
         >
           <img
@@ -108,7 +107,7 @@ const ProjectCard = ({ project, image, featured = false, reverse = false, contai
 
       <div className={cn('relative z-20 flex flex-grow flex-col gap-5', featured ? 'p-6 md:p-8' : 'p-6')}>
         <div>
-          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-zinc-800 px-2.5 py-1 text-xs text-zinc-400">
+          <span className="glass-chip mb-4 inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs text-zinc-300">
             <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
               <span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-60 motion-safe:animate-ping" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
@@ -124,7 +123,7 @@ const ProjectCard = ({ project, image, featured = false, reverse = false, contai
           <ul className="mt-auto flex flex-wrap gap-2" aria-label={`${t('technologiesOf')} ${title}`}>
             {technologies.map((tech) => (
               <li key={tech}>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 glass-chip rounded-full px-3 py-1 text-xs text-zinc-300">
                   <TechIcon name={tech} />
                   {tech}
                 </span>
@@ -133,7 +132,7 @@ const ProjectCard = ({ project, image, featured = false, reverse = false, contai
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-zinc-900 pt-5">
+        <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
           {siteLink && (
             <a
               href={siteLink}
@@ -151,7 +150,7 @@ const ProjectCard = ({ project, image, featured = false, reverse = false, contai
               href={githubLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-sm text-zinc-300 transition-colors hover:border-zinc-600 hover:text-white"
+              className="inline-flex items-center gap-2 glass-chip rounded-lg px-4 py-2 text-sm text-zinc-200 transition-colors hover:text-white"
               aria-label={`${t('viewCodeOf')} ${title} ${t('opensNewTab')}`}
             >
               <GitHubIcon />
