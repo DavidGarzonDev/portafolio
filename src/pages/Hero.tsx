@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, type Variants } from 'framer-motion'
 import { PERSONAL_INFO, SOCIAL_LINKS } from '@/constants'
@@ -6,6 +7,20 @@ import PixelBuddy from '@/components/PixelBuddy'
 import useLanguage from '@/i18n/useLanguage'
 import HeroGlass from '@/assets/hero-glass.webp'
 import HeroGlassMobile from '@/assets/hero-glass-mobile.webp'
+
+const GlassScene = lazy(() => import('@/components/three/GlassScene'))
+
+/** WebGL disponible y sin preferencia por menos movimiento: se puede mostrar la escena 3D. */
+const can3D = () => {
+  if (typeof window === 'undefined') return false
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  try {
+    const c = document.createElement('canvas')
+    return Boolean(c.getContext('webgl2') || c.getContext('webgl'))
+  } catch {
+    return false
+  }
+}
 
 const container: Variants = {
   hidden: {},
@@ -20,6 +35,16 @@ const item: Variants = {
 const Hero = () => {
   const { t, tr } = useLanguage()
   useSEO({ title: t('seoHomeTitle'), description: t('seoHomeDescription') })
+  const [use3D] = useState(can3D)
+  const [ready, setReady] = useState(false)
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768)
+
+  useEffect(() => {
+    const onResize = () => setWide(window.innerWidth >= 768)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   return (
     <section className="relative isolate min-h-screen flex flex-col justify-center overflow-hidden px-6 pt-16 text-center md:text-left" aria-label={t('seoHomeTitle')}>
       {/* Fondo: láminas de vidrio ahumado con filos de luz (generado con Codex) */}
@@ -28,11 +53,26 @@ const Hero = () => {
         <img
           src={HeroGlassMobile}
           alt=""
-          className="h-full w-full object-cover object-right opacity-40 md:opacity-100"
+          className={`h-full w-full object-cover object-right transition-opacity duration-1000 ${
+            ready ? 'opacity-0' : 'opacity-40 md:opacity-100'
+          }`}
           fetchPriority="high"
           decoding="async"
         />
       </picture>
+      {/* Escena 3D: vidrio real que refracta la luz y sigue al mouse */}
+      {use3D && (
+        <div
+          className={`pointer-events-none absolute inset-0 -z-10 transition-opacity duration-1000 ${
+            ready ? (wide ? 'opacity-100' : 'opacity-50') : 'opacity-0'
+          }`}
+          aria-hidden="true"
+        >
+          <Suspense fallback={null}>
+            <GlassScene onReady={() => setReady(true)} offsetX={wide ? 2.7 : 0.3} />
+          </Suspense>
+        </div>
+      )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-b from-transparent to-[#0a0a0a]" aria-hidden="true" />
       <motion.div
         className="mx-auto w-full max-w-4xl md:max-w-6xl"
