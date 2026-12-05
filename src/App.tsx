@@ -7,7 +7,6 @@ import Hero from './pages/Hero'
 import TechSlider from './components/TechSlider'
 import CustomCursor from './components/CustomCursor'
 import Particles from './components/Particles'
-import { FloatingBuddy } from './components/PixelBuddy'
 import PageTransition from './components/PageTransition'
 import ScrollToTop from './components/ScrollToTop'
 import useLanguage from './i18n/useLanguage'
@@ -41,7 +40,6 @@ const App = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#0a0a0a] isolate">
       <Particles />
-      <FloatingBuddy />
       <ScrollToTop />
       <CustomCursor />
       <Header />
