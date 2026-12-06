@@ -25,7 +25,7 @@ TEX = Path(sys.argv[-3])
 OUT = Path(sys.argv[-2])
 VARIANT = sys.argv[-1]  # desktop | mobile
 CFG = {
-    'desktop': dict(subdiv=3, segments=2, bake=2048, preview=True),
+    'desktop': dict(subdiv=3, segments=2, bake=4096, preview=True),
     'mobile': dict(subdiv=2, segments=1, bake=1024, preview=False),
 }[VARIANT]
 OUT.mkdir(parents=True, exist_ok=True)
@@ -94,7 +94,7 @@ def build_plates(subdiv, gap, thickness, seed=13, segments=2):
             centers.append((f, c, r))
     bm.normal_update()
     # Biselado de las aristas exteriores: filos que atrapan la luz
-    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=thickness * 0.12, segments=segments, profile=0.6, affect='EDGES')
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=thickness * 0.06, segments=segments, profile=0.6, affect='EDGES')
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new('plates', mesh)
@@ -154,15 +154,19 @@ def obsidian_material():
     tex.projection_blend = 0.3
     coord = nt.nodes.new('ShaderNodeTexCoord')
     mapping = nt.nodes.new('ShaderNodeMapping')
-    mapping.inputs['Scale'].default_value = (0.6, 0.6, 0.6)
+    mapping.inputs['Scale'].default_value = (1.1, 1.1, 1.1)
     nt.links.new(coord.outputs['Object'], mapping.inputs['Vector'])
     nt.links.new(mapping.outputs['Vector'], tex.inputs['Vector'])
-    nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
-    bsdf.inputs['Roughness'].default_value = 0.18
+    # Aclarar la obsidiana (~8 %) a roca oscura (~20 %) conservando las grietas
+    bc = nt.nodes.new('ShaderNodeHueSaturation')
+    bc.inputs['Value'].default_value = 2.6
+    nt.links.new(tex.outputs['Color'], bc.inputs['Color'])
+    nt.links.new(bc.outputs['Color'], bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = 0.42
     bsdf.inputs['Metallic'].default_value = 0.2
     if 'Coat Weight' in bsdf.inputs:
-        bsdf.inputs['Coat Weight'].default_value = 1.0
-        bsdf.inputs['Coat Roughness'].default_value = 0.05
+        bsdf.inputs['Coat Weight'].default_value = 0.5
+        bsdf.inputs['Coat Roughness'].default_value = 0.12
     # Relieve de roca con el mapa de altura de Codex
     h = nt.nodes.new('ShaderNodeTexImage')
     h.image = bpy.data.images.load(str(TEX / 'obsidian_height.png'))
@@ -171,7 +175,8 @@ def obsidian_material():
     h.projection_blend = 0.3
     nt.links.new(mapping.outputs['Vector'], h.inputs['Vector'])
     bump = nt.nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = 0.35
+    bump.inputs['Strength'].default_value = 0.9
+    bump.inputs['Distance'].default_value = 0.06
     nt.links.new(h.outputs['Color'], bump.inputs['Height'])
     nt.links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
     return m
@@ -197,6 +202,7 @@ def core_light():
 
 def bake(obj, size):
     """Hornea luz difusa (núcleo + entorno) y oclusión en un atlas para la web."""
+    bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.mode_set(mode='EDIT')
@@ -209,12 +215,19 @@ def bake(obj, size):
     target.image = img
     nt.nodes.active = target
     scene = bpy.context.scene
-    scene.cycles.samples = 32
+    scene.cycles.samples = 48
     scene.render.bake.use_pass_direct = True
     scene.render.bake.use_pass_indirect = True
     scene.render.bake.use_pass_color = True
     scene.render.bake.margin = 4
+    # Solo luz difusa: sin especular ni barniz mientras hornea (el brillo lo pone la web)
+    bsdf = nt.nodes['Principled BSDF']
+    saved = {k: bsdf.inputs[k].default_value for k in ('Specular IOR Level', 'Coat Weight') if k in bsdf.inputs}
+    for k in saved:
+        bsdf.inputs[k].default_value = 0.0
     bpy.ops.object.bake(type='COMBINED')
+    for k, v in saved.items():
+        bsdf.inputs[k].default_value = v
     img.filepath_raw = str(OUT / f'plates_baked_{VARIANT}.png')
     img.file_format = 'PNG'
     img.save()
@@ -229,17 +242,23 @@ def world():
     bg = w.node_tree.nodes['Background']
     bg.inputs['Color'].default_value = (0.004, 0.004, 0.004, 1)
     bg.inputs['Strength'].default_value = 1.0
-    # Luces de estudio en tiras, como en la web (Lightformers)
-    for loc, rot, size, power in [
-        ((0, 6, 2), (math.radians(90), 0, 0), (10, 2), 400),
-        ((-6, 1, 2), (0, math.radians(-90), 0), (6, 0.4), 250),
-        ((6, -1, 3), (0, math.radians(90), 0), (6, 0.3), 160),
-    ]:
-        bpy.ops.object.light_add(type='AREA', location=loc, rotation=rot)
+    # Iluminación como la foto (cámara en -Y mirando a +Y, Z arriba):
+    # clave suave arriba a la izquierda, contraluces fuertes detrás que dibujan el
+    # halo del borde, y un relleno muy débil.
+    def aim(loc, size, power, shape='RECTANGLE'):
+        bpy.ops.object.light_add(type='AREA', location=loc)
         L = bpy.context.active_object
-        L.data.shape = 'RECTANGLE'
+        L.rotation_euler = (Vector((0, 0, 0)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+        L.data.shape = shape
         L.data.size, L.data.size_y = size
         L.data.energy = power
+        return L
+
+    aim((-5, -5, 6), (4, 4), 600)  # clave
+    aim((0, 7, 2.5), (8, 6), 2600)  # contraluz principal
+    aim((-4, 5, 5), (4, 3), 900)  # contraluz arriba izquierda
+    aim((4.5, 5, -0.5), (4, 3), 700)  # contraluz derecha
+    aim((5, -6, -1), (3, 3), 60)  # relleno
 
 
 def export(obj, name, decimate=None):
@@ -290,7 +309,7 @@ def render_preview(obj):
 def main():
     reset()
     world()
-    plates = build_plates(subdiv=CFG['subdiv'], gap=0.9, thickness=0.2, segments=CFG['segments'])
+    plates = build_plates(subdiv=CFG['subdiv'], gap=0.968, thickness=0.24, segments=CFG['segments'])
     plates.rotation_euler = (math.radians(90), 0, 0)  # glTF usa Y arriba
     bpy.context.view_layer.update()
     bpy.ops.object.select_all(action='DESELECT')

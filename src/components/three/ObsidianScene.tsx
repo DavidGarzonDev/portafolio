@@ -6,7 +6,6 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   Color,
   DoubleSide,
   Fog,
@@ -51,7 +50,7 @@ const openness = (p: number) => smooth(...PHASES.open, p) * (1 - smooth(...PHASE
 /* ── La esfera ─────────────────────────────── */
 
 /** Modelos hechos en Blender: placas talladas con la luz del núcleo horneada. */
-const MODEL = { glb: '/models/sphere_desktop.glb', baked: '/models/plates_desktop.webp' }
+const MODEL = { glb: '/models/sphere_desktop.glb', baked: '/models/plates_desktop.webp', bakedLite: '/models/plates_mobile.webp' }
 
 /**
  * Prepara la geometría del GLB para el shader: pasa los atributos cuantizados
@@ -137,9 +136,12 @@ const openShader = (uniforms: { uOpen: { value: number }; uTime: { value: number
       )
   }
 
+/** Cuánto se ve la luz horneada (la roca y los cantos). */
+const GLOW = 2.4
+
 const Sphere = ({ lite }: { lite: boolean }) => {
   const gltf = useGLTF(MODEL.glb, false, true)
-  const baked = useLoader(TextureLoader, MODEL.baked)
+  const baked = useLoader(TextureLoader, lite ? MODEL.bakedLite : MODEL.baked)
   const geometry = useMemo(() => {
     let found: Mesh | null = null
     gltf.scene.traverse((o) => {
@@ -154,17 +156,17 @@ const Sphere = ({ lite }: { lite: boolean }) => {
     baked.flipY = false
     // Celular: solo la luz horneada (barato). Computador: además reflejos de obsidiana.
     const m = lite
-      ? new MeshBasicMaterial({ map: baked })
+      ? new MeshBasicMaterial({ map: baked, color: new Color(GLOW, GLOW, GLOW) })
       : new MeshPhysicalMaterial({
-          color: '#050506',
+          color: '#0a0a0b',
           emissive: '#ffffff',
           emissiveMap: baked,
-          emissiveIntensity: 1.1,
-          roughness: 0.2,
-          metalness: 0.3,
-          clearcoat: 1,
-          clearcoatRoughness: 0.06,
-          envMapIntensity: 1.4,
+          emissiveIntensity: GLOW,
+          roughness: 0.34,
+          metalness: 0.25,
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.18,
+          envMapIntensity: 1.6,
           flatShading: true,
         })
     m.onBeforeCompile = openShader(uniforms)
@@ -178,8 +180,8 @@ const Sphere = ({ lite }: { lite: boolean }) => {
     uniforms.uOpen.value += (openness(p) - uniforms.uOpen.value) * (1 - Math.exp(-delta * 4))
     // Abierta, la cara interior iluminada se apaga para que las placas se lean negras
     const glow = 1 - uniforms.uOpen.value * 0.75
-    if (material instanceof MeshPhysicalMaterial) material.emissiveIntensity = 1.1 * glow
-    else material.color.setScalar(glow)
+    if (material instanceof MeshPhysicalMaterial) material.emissiveIntensity = GLOW * glow
+    else material.color.setScalar(GLOW * glow)
     const g = group.current
     if (g) {
       const spin = 0.06 + smooth(...PHASES.inside, p) * 0.25
@@ -209,7 +211,7 @@ const Core = () => {
     const s = 0.975 + (0.2 - 0.975) * o + beat * 0.02 + Math.sin(state.clock.elapsedTime * 1.4) * 0.01
     m.scale.setScalar(R * s)
     const mat = m.material as MeshBasicMaterial
-    mat.color.setScalar(1.5 + o * 1.4 + beat * 1.2 + smooth(...PHASES.inside, p) * 1.2)
+    mat.color.setScalar(1.05 + o * 1.8 + beat * 1.2 + smooth(...PHASES.inside, p) * 1.2)
   })
   return (
     <mesh ref={ref}>
@@ -219,53 +221,85 @@ const Core = () => {
   )
 }
 
-/** Rayos de luz detrás de la esfera, como en el concepto. */
+/** Rayos volumétricos detrás de la esfera (textura generada con Codex): el contraluz de la foto. */
 const GodRays = () => {
-  const map = useMemo(() => {
-    const s = 1024
-    const c = document.createElement('canvas')
-    c.width = c.height = s
-    const ctx = c.getContext('2d')
-    if (ctx) {
-      ctx.translate(s / 2, s / 2)
-      for (let i = 0; i < 90; i++) {
-        const a = (i / 90) * Math.PI * 2 + Math.random() * 0.05
-        const w = 0.004 + Math.random() * 0.018
-        const len = s * (0.3 + Math.random() * 0.2)
-        const g = ctx.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len)
-        g.addColorStop(0, 'rgba(255,255,255,0.55)')
-        g.addColorStop(1, 'rgba(255,255,255,0)')
-        ctx.fillStyle = g
-        ctx.beginPath()
-        ctx.moveTo(0, 0)
-        ctx.lineTo(Math.cos(a - w) * len, Math.sin(a - w) * len)
-        ctx.lineTo(Math.cos(a + w) * len, Math.sin(a + w) * len)
-        ctx.fill()
-      }
-      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, s / 2)
-      halo.addColorStop(0, 'rgba(255,255,255,0.5)')
-      halo.addColorStop(0.3, 'rgba(255,255,255,0.08)')
-      halo.addColorStop(1, 'rgba(255,255,255,0)')
-      ctx.fillStyle = halo
-      ctx.fillRect(-s / 2, -s / 2, s, s)
-    }
-    const t = new CanvasTexture(c)
-    t.colorSpace = SRGBColorSpace
-    return t
-  }, [])
-  const ref = useRef<Mesh>(null)
-  useFrame((_, delta) => {
-    const m = ref.current
-    if (!m) return
-    m.rotation.z += delta * 0.02
-    const mat = m.material as MeshBasicMaterial
-    mat.opacity = (0.16 + openness(story.progress) * 0.22 + story.bass * 0.2) * (1 - smooth(...PHASES.inside, story.progress) * 0.6)
+  const map = useLoader(TextureLoader, '/models/rays.webp')
+  const refs = useRef<(Mesh | null)[]>([])
+  useFrame((state, delta) => {
+    const p = story.progress
+    const strength = (1.25 + openness(p) * 0.4 + story.bass * 0.5) * (1 - smooth(...PHASES.inside, p) * 0.5)
+    refs.current.forEach((m, i) => {
+      if (!m) return
+      m.rotation.z += delta * (i ? -0.012 : 0.02)
+      const mat = m.material as MeshBasicMaterial
+      mat.opacity = strength * (i ? 0.55 : 1) * (0.92 + Math.sin(state.clock.elapsedTime * 0.7 + i) * 0.08)
+    })
   })
   return (
-    <mesh ref={ref} position={[0, 0, -2.5]} scale={13}>
-      <planeGeometry />
-      <meshBasicMaterial map={map} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-    </mesh>
+    <>
+      {[14, 20].map((s, i) => (
+        <mesh
+          key={s}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          position={[0, 0.1, -2.6 - i * 0.4]}
+          scale={s}
+          rotation-z={i * 0.7}
+        >
+          <planeGeometry />
+          <meshBasicMaterial map={map} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} fog={false} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/** Humo a ras del piso y alrededor de la esfera (textura generada con Codex), que deriva despacio. */
+const Smoke = ({ lite }: { lite: boolean }) => {
+  const map = useLoader(TextureLoader, '/models/smoke.webp')
+  const layers = useMemo(
+    () =>
+      (lite
+        ? [
+            { x: -2, y: -R + 0.3, z: 1.2, s: 9, o: 0.45, v: 0.06 },
+            { x: 2.5, y: -R + 0.6, z: -1.5, s: 11, o: 0.35, v: -0.05 },
+          ]
+        : [
+            { x: -3, y: -R + 0.25, z: 1.6, s: 10, o: 0.5, v: 0.07 },
+            { x: 3, y: -R + 0.55, z: -1.2, s: 12, o: 0.4, v: -0.05 },
+            { x: -5.5, y: 0.8, z: -2.2, s: 12, o: 0.28, v: 0.04 },
+            { x: 5, y: 1.4, z: -2.4, s: 11, o: 0.24, v: -0.035 },
+          ]),
+    [lite],
+  )
+  const refs = useRef<(Mesh | null)[]>([])
+  useFrame((state) => {
+    const t = state.clock.elapsedTime
+    layers.forEach((l, i) => {
+      const m = refs.current[i]
+      if (!m) return
+      m.position.x = l.x + Math.sin(t * l.v + i) * 1.2
+      const mat = m.material as MeshBasicMaterial
+      mat.opacity = l.o * (0.85 + Math.sin(t * 0.3 + i * 2) * 0.15) * (1 - smooth(...PHASES.inside, story.progress) * 0.7)
+    })
+  })
+  return (
+    <>
+      {layers.map((l, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          position={[l.x, l.y, l.z]}
+          scale={[l.s, l.s * 0.667, 1]}
+        >
+          <planeGeometry />
+          <meshBasicMaterial map={map} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} fog={false} />
+        </mesh>
+      ))}
+    </>
   )
 }
 
@@ -373,16 +407,16 @@ const ProjectPlates = ({ images, slots, wide }: { images: string[]; slots: [numb
 /* ── Cámara ─────────────────────────────── */
 
 const KEYS: { p: number; pos: [number, number, number]; look: [number, number, number] }[] = [
-  { p: 0, pos: [0, 0.3, 8.6], look: [0, 0, 0] },
-  { p: 0.26, pos: [0.4, 0.6, 7.6], look: [0, 0, 0] },
-  { p: 0.74, pos: [-0.4, 0.4, 7.2], look: [0, 0, 0] },
+  { p: 0, pos: [0, 0.2, 11.5], look: [0, 0.35, 0] },
+  { p: 0.26, pos: [0.4, 0.6, 8.6], look: [0, 0, 0] },
+  { p: 0.74, pos: [-0.4, 0.4, 8.2], look: [0, 0, 0] },
   { p: 0.81, pos: [0, 0.1, 1.4], look: [0, 0, -1] },
   { p: 0.88, pos: [0, 0.2, 2.2], look: [0, 0, 0] },
-  { p: 1, pos: [0, 0.3, 8.6], look: [0, 0, 0] },
+  { p: 1, pos: [0, 0.2, 11.5], look: [0, 0.35, 0] },
 ]
 
 const Rig = ({ offsetX, lite }: { offsetX: number; lite: boolean }) => {
-  const zMul = lite ? 1.75 : 1
+  const zMul = lite ? 1.45 : 1
   const lookY = lite ? -1.6 : 0
   const look = useMemo(() => new Vector3(), [])
   const target = useMemo(() => new Vector3(), [])
@@ -431,13 +465,14 @@ const ObsidianScene = ({ onReady, lite = false, offsetX = 0, projectImages, proj
   >
     <Rig offsetX={offsetX} lite={lite} />
     <GodRays />
+    <Smoke lite={lite} />
     <Core />
     <Sphere lite={lite} />
     <ProjectPlates images={projectImages} slots={projectSlots} wide={!lite} />
     {!lite && <Dust count={700} />}
 
     {/* Piso de espejo */}
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -R - 0.35, 0]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -R - 0.02, 0]}>
       <planeGeometry args={[60, 60]} />
       {lite ? (
         <meshBasicMaterial color="#060606" />
@@ -446,14 +481,14 @@ const ObsidianScene = ({ onReady, lite = false, offsetX = 0, projectImages, proj
           blur={[300, 80]}
           resolution={256}
           mixBlur={1}
-          mixStrength={3}
+          mixStrength={5}
           roughness={0.85}
           depthScale={1}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
           color="#030303"
           metalness={0.7}
-          mirror={0.65}
+          mirror={0.85}
         />
       )}
     </mesh>
@@ -463,11 +498,12 @@ const ObsidianScene = ({ onReady, lite = false, offsetX = 0, projectImages, proj
       <Lightformer form="rect" intensity={2} position={[-6, 1, 2]} rotation-y={Math.PI / 2} scale={[6, 0.4, 1]} />
       <Lightformer form="rect" intensity={1.4} position={[6, -1, 3]} rotation-y={-Math.PI / 2} scale={[6, 0.3, 1]} />
       <Lightformer form="ring" intensity={0.8} position={[0, 0, 8]} scale={4} />
+      <Lightformer form="circle" intensity={6} position={[0, 0.5, -7]} scale={9} />
     </Environment>}
 
     {!lite && (
       <EffectComposer multisampling={0}>
-        <Bloom intensity={1} luminanceThreshold={0.95} luminanceSmoothing={0.15} mipmapBlur />
+        <Bloom intensity={1.1} luminanceThreshold={0.82} luminanceSmoothing={0.2} mipmapBlur />
         <Noise opacity={0.05} />
         <Vignette eskil={false} offset={0.25} darkness={0.85} />
       </EffectComposer>
