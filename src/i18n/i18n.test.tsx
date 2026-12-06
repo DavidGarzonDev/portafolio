@@ -55,13 +55,13 @@ describe('idioma', () => {
         </LanguageProvider>
       </MemoryRouter>,
     )
-    expect(screen.getAllByText('Proyectos').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Sobre mí').length).toBeGreaterThan(0)
     expect(document.documentElement.lang).toBe('es')
 
     fireEvent.click(screen.getAllByRole('button', { name: UI.switchLanguage.es })[0])
 
-    expect(screen.getAllByText('Projects').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Proyectos')).toBeNull()
+    expect(screen.getAllByText('About').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Sobre mí')).toBeNull()
     expect(document.documentElement.lang).toBe('en')
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe('en')
   })

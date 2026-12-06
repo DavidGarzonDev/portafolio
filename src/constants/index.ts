@@ -2,7 +2,6 @@ import type { Localized } from '@/i18n/types'
 
 export const NAV_ITEMS = [
   { label: { es: 'Sobre mí', en: 'About' }, href: '/about' },
-  { label: { es: 'Proyectos', en: 'Projects' }, href: '/projects' },
 ] as const satisfies readonly { label: Localized; href: string }[]
 
 export const SOCIAL_LINKS = {

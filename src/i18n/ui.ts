@@ -38,6 +38,12 @@ export const UI = {
   viewProject: { es: 'Ver proyecto', en: 'View project' },
   flightEndTitle: { es: 'Construyamos lo tuyo.', en: "Let's build yours." },
   writeMe: { es: 'Escríbeme', en: 'Write to me' },
+  openTitle: { es: 'Lo que llevo dentro.', en: 'What I carry inside.' },
+  insideTitle: { es: 'Construido para resistir.', en: 'Built to last.' },
+  statModules: { es: 'Módulos', en: 'Modules' },
+  statTests: { es: 'Archivos de pruebas', en: 'Test files' },
+  statPrs: { es: 'Pull requests', en: 'Pull requests' },
+  aboutMe: { es: 'Sobre mí', en: 'About me' },
   tagline: {
     es: 'Construyo software completo, de la idea al producto.',
     en: 'I build complete software, from idea to product.',

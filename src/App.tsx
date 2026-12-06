@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
+import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import Header from './pages/Header'
 import Footer from './pages/Footer'
@@ -13,7 +13,6 @@ import useLanguage from './i18n/useLanguage'
 import './styles/index.css'
 
 const About = lazy(() => import('./pages/About'))
-const Projects = lazy(() => import('./pages/Projects'))
 
 const LoadingSpinner = () => {
   const { t } = useLanguage()
@@ -58,11 +57,7 @@ const App = () => {
                   <section><About /></section>
                 </PageTransition>
               } />
-              <Route path="/projects" element={
-                <PageTransition>
-                  <section><Projects /></section>
-                </PageTransition>
-              } />
+              <Route path="/projects" element={<Navigate to="/" replace />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </AnimatePresence>
