@@ -32,23 +32,11 @@ export const UI = {
 
   // Portada
   available: { es: 'Disponible para proyectos', en: 'Available for projects' },
-  motto: { es: 'Se rompe. Se reconstruye. No se rinde.', en: 'It breaks. It rebuilds. It never quits.' },
-  scrollHint: { es: 'Baja', en: 'Scroll' },
-  chapterBreakLabel: { es: 'Se rompe', en: 'It breaks' },
-  chapterBreakTitle: { es: 'La presión no me detiene.', en: 'Pressure does not stop me.' },
-  chapterBreakBody: {
-    es: 'Plataformas que operan todos los días, con errores reales y plazos reales. Cada fallo deja una prueba para que no se repita.',
-    en: 'Platforms that run every day, with real bugs and real deadlines. Every failure leaves a test so it never happens again.',
-  },
-  statModules: { es: 'Módulos', en: 'Modules' },
-  statTests: { es: 'Archivos de pruebas', en: 'Test files' },
-  statPrs: { es: 'Pull requests', en: 'Pull requests' },
-  chapterRebuildLabel: { es: 'Se reconstruye', en: 'It rebuilds' },
-  chapterRebuildTitle: { es: 'Construyo lo que otros dejan a medias.', en: 'I build what others leave half-done.' },
-  chapterRebuildBody: {
-    es: 'De la idea al producto en producción. Si tienes un proyecto o un equipo que necesita a alguien que no se rinde, hablemos.',
-    en: "From idea to product in production. If you have a project or a team that needs someone who doesn't quit, let's talk.",
-  },
+  scrollHint: { es: 'Baja para volar', en: 'Scroll to fly' },
+  soundOn: { es: 'Activar sonido', en: 'Sound on' },
+  soundOff: { es: 'Apagar sonido', en: 'Sound off' },
+  viewProject: { es: 'Ver proyecto', en: 'View project' },
+  flightEndTitle: { es: 'Construyamos lo tuyo.', en: "Let's build yours." },
   writeMe: { es: 'Escríbeme', en: 'Write to me' },
   tagline: {
     es: 'Construyo software completo, de la idea al producto.',

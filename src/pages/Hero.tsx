@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from 'framer-motion'
-import { PERSONAL_INFO, SOCIAL_LINKS } from '@/constants'
+import { PERSONAL_INFO, PROJECTS_DATA, SOCIAL_LINKS } from '@/constants'
 import useSEO from '@/hooks/useSEO'
 import useLanguage from '@/i18n/useLanguage'
 import { story } from '@/components/three/scrollStore'
-import HeroGlass from '@/assets/hero-glass.webp'
-import HeroGlassMobile from '@/assets/hero-glass-mobile.webp'
+import type { PhonkPlayer } from '@/components/three/phonkSynth'
+import Poster from '@/assets/soundscape-poster.webp'
 
-const ShatterScene = lazy(() => import('@/components/three/ShatterScene'))
+const SoundscapeScene = lazy(() => import('@/components/three/SoundscapeScene'))
 
 /** WebGL disponible y sin preferencia por menos movimiento: se puede mostrar la escena 3D. */
 const can3D = () => {
@@ -22,36 +22,38 @@ const can3D = () => {
   }
 }
 
-/** Un capítulo de la historia: aparece y se va según el progreso del scroll. */
-const Chapter = ({
+/** Opacidad de un tramo del vuelo: entra, se queda y sale (valores entre 0 y 1). */
+const fade = (p: number, [a, b, c, d]: [number, number, number, number], keepStart = false, keepEnd = false) => {
+  if (p < a) return keepStart ? 1 : 0
+  if (p < b) return keepStart ? 1 : (p - a) / (b - a)
+  if (p <= c) return 1
+  if (p < d) return keepEnd ? 1 : 1 - (p - c) / (d - c)
+  return keepEnd ? 1 : 0
+}
+
+const Beat = ({
   progress,
   range,
-  visible = [0, 1, 1, 0],
+  keepStart,
+  keepEnd,
+  align = 'left',
   children,
 }: {
   progress: MotionValue<number>
-  /** Cuatro puntos entre 0 y 1: entra, queda, empieza a salir, sale. */
   range: [number, number, number, number]
-  /** Opacidad en esos cuatro puntos. */
-  visible?: [number, number, number, number]
+  keepStart?: boolean
+  keepEnd?: boolean
+  align?: 'left' | 'right'
   children: ReactNode
 }) => {
-  const at = (p: number) => {
-    if (p <= range[0]) return visible[0]
-    if (p >= range[3]) return visible[3]
-    for (let i = 0; i < 3; i++) {
-      if (p <= range[i + 1]) {
-        const k = (p - range[i]) / (range[i + 1] - range[i] || 1)
-        return visible[i] + (visible[i + 1] - visible[i]) * k
-      }
-    }
-    return visible[3]
-  }
-  const opacity = useTransform(progress, (p) => at(p))
-  const y = useTransform(progress, (p) => (1 - at(p)) * (p < (range[1] + range[2]) / 2 ? 40 : -40))
+  const opacity = useTransform(progress, (p) => fade(p, range, keepStart, keepEnd))
+  const y = useTransform(progress, (p) => (1 - fade(p, range, keepStart, keepEnd)) * (p < (range[1] + range[2]) / 2 ? 30 : -30))
   const pointerEvents = useTransform(opacity, (o) => (o > 0.5 ? 'auto' : 'none'))
   return (
-    <motion.div style={{ opacity, y, pointerEvents }} className="absolute inset-0 flex items-center px-6">
+    <motion.div
+      style={{ opacity, y, pointerEvents }}
+      className={`absolute inset-0 flex items-center px-6 ${align === 'right' ? 'md:justify-end' : ''}`}
+    >
       {children}
     </motion.div>
   )
@@ -63,138 +65,156 @@ const Arrow = () => (
   </svg>
 )
 
-/** Cifras reales de Conectate OSS. */
-const STATS = [
-  { value: '24', key: 'statModules' },
-  { value: '+1.000', key: 'statTests' },
-  { value: '+1.400', key: 'statPrs' },
-] as const
+const SoundIcon = ({ on }: { on: boolean }) => (
+  <span className="flex h-3 items-end gap-[2px]" aria-hidden="true">
+    {[0.5, 1, 0.7, 0.9].map((h, i) => (
+      <span
+        key={i}
+        className={`w-[2px] bg-current ${on ? 'animate-pulse' : ''}`}
+        style={{ height: on ? `${h * 100}%` : '25%', animationDelay: `${i * 120}ms` }}
+      />
+    ))}
+  </span>
+)
+
+/** Orden de los picos en el vuelo (ids de PROJECTS_DATA). */
+const FLIGHT = ['1', '4', '2', '3']
 
 const Hero = () => {
   const { t, tr } = useLanguage()
   useSEO({ title: t('seoHomeTitle'), description: t('seoHomeDescription') })
   const [use3D] = useState(can3D)
   const [ready, setReady] = useState(false)
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768)
+  const [lite] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
+  const [sound, setSound] = useState(false)
+  const player = useRef<PhonkPlayer | null>(null)
   const track = useRef<HTMLElement>(null)
 
   const { scrollYProgress } = useScroll({ target: track, offset: ['start start', 'end end'] })
   useMotionValueEvent(scrollYProgress, 'change', (v) => {
     story.progress = v
   })
-  const [chapter, setChapter] = useState('01')
-  useMotionValueEvent(scrollYProgress, 'change', (v) => setChapter(v < 0.33 ? '01' : v < 0.66 ? '02' : '03'))
-  const hint = useTransform(scrollYProgress, (p) => Math.max(0, 1 - p / 0.08))
+  const [beat, setBeat] = useState(0)
+  useMotionValueEvent(scrollYProgress, 'change', (v) => setBeat(Math.min(5, Math.floor(v * 6))))
+  const hint = useTransform(scrollYProgress, (p) => Math.max(0, 1 - p / 0.06))
 
   useEffect(() => {
     story.progress = 0
-    const onResize = () => setWide(window.innerWidth >= 768)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    return () => {
+      player.current?.stop()
+      player.current = null
+    }
   }, [])
 
-  return (
-    <section ref={track} className="relative h-[300vh]" aria-label={t('seoHomeTitle')}>
-      <div className="sticky top-0 isolate h-screen overflow-hidden">
-        {/* Respaldo sin WebGL o mientras carga: vidrio generado con Codex */}
-        <picture className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
-          <source media="(min-width: 768px)" srcSet={HeroGlass} />
-          <img
-            src={HeroGlassMobile}
-            alt=""
-            className={`h-full w-full object-cover object-right transition-opacity duration-1000 ${
-              ready ? 'opacity-0' : 'opacity-40 md:opacity-100'
-            }`}
-            fetchPriority="high"
-            decoding="async"
-          />
-        </picture>
+  const toggleSound = async () => {
+    if (player.current) {
+      player.current.stop()
+      player.current = null
+      setSound(false)
+      return
+    }
+    const { startPhonk } = await import('@/components/three/phonkSynth')
+    player.current = startPhonk()
+    setSound(true)
+  }
 
-        {/* La escena 3D: el cristal que se rompe y se reconstruye */}
+  const projects = FLIGHT.map((id) => PROJECTS_DATA.find((p) => p.id === id)).filter((p) => p !== undefined)
+  // Tramos del vuelo: inicio, un pico por proyecto y el cierre
+  const slots: [number, number, number, number][] = [
+    [0.17, 0.21, 0.29, 0.33],
+    [0.36, 0.4, 0.47, 0.51],
+    [0.54, 0.58, 0.65, 0.69],
+    [0.72, 0.76, 0.82, 0.86],
+  ]
+
+  return (
+    <section ref={track} className="relative h-[600vh] bg-[#050505]" aria-label={t('seoHomeTitle')}>
+      <div className="sticky top-0 isolate h-screen overflow-hidden">
+        {/* Respaldo sin WebGL o mientras carga: el concepto generado con Codex */}
+        <img
+          src={Poster}
+          alt=""
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover transition-opacity duration-1000 ${
+            ready ? 'opacity-0' : 'opacity-70'
+          }`}
+          fetchPriority="high"
+          decoding="async"
+        />
         {use3D && (
-          <div
-            className={`pointer-events-none absolute inset-0 -z-10 transition-opacity duration-1000 ${
-              ready ? (wide ? 'opacity-100' : 'opacity-45') : 'opacity-0'
-            }`}
-            aria-hidden="true"
-          >
+          <div className={`absolute inset-0 -z-10 transition-opacity duration-1000 ${ready ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true">
             <Suspense fallback={null}>
-              <ShatterScene onReady={() => setReady(true)} offsetX={wide ? 2.4 : 0} />
+              <SoundscapeScene onReady={() => setReady(true)} lite={lite} />
             </Suspense>
           </div>
         )}
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.65)_100%)]" aria-hidden="true" />
 
-        {/* Interfaz mínima en las esquinas */}
-        <div className="pointer-events-none absolute inset-x-0 top-20 z-10 mx-auto flex max-w-6xl justify-between px-6 font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-500">
-          <span>DG — 2026</span>
-          <span>{chapter} / 03</span>
+        {/* Interfaz mínima: marca, posición en el vuelo y sonido */}
+        <div className="absolute inset-x-0 top-20 z-10 mx-auto flex max-w-6xl items-center justify-between px-6 font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-500">
+          <span>DG / 2026</span>
+          <span className="tabular-nums">{String(beat + 1).padStart(2, '0')} / 06</span>
+        </div>
+        <div className="absolute bottom-6 right-6 z-20">
+          <button
+            type="button"
+            onClick={toggleSound}
+            className="glass-chip flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-200 hover:text-white"
+            aria-pressed={sound}
+          >
+            <SoundIcon on={sound} />
+            {sound ? t('soundOff') : t('soundOn')}
+          </button>
         </div>
         <motion.div
           style={{ opacity: hint }}
-          className="pointer-events-none absolute inset-x-0 bottom-8 z-10 flex flex-col items-center gap-2 font-mono text-[11px] uppercase tracking-[0.3em] text-zinc-500"
+          className="pointer-events-none absolute inset-x-0 bottom-8 z-10 flex flex-col items-center gap-2 font-mono text-[11px] uppercase tracking-[0.3em] text-zinc-400"
         >
           {t('scrollHint')}
           <span className="h-8 w-px animate-pulse bg-zinc-500" />
         </motion.div>
 
         <div className="relative mx-auto h-full max-w-6xl text-center md:text-left">
-          {/* 01 — El nombre, con el cristal entero */}
-          <Chapter progress={scrollYProgress} range={[0, 0.01, 0.24, 0.32]} visible={[1, 1, 1, 0]}>
+          {/* Inicio: el nombre sobre el paisaje */}
+          <Beat progress={scrollYProgress} range={[0, 0.01, 0.1, 0.15]} keepStart>
             <div className="w-full">
-              <p className="mb-8 text-xs font-semibold uppercase tracking-[0.3em] text-zinc-300">{t('motto')}</p>
-              <h1 className="mb-6 text-6xl font-bold leading-none tracking-tight text-white md:text-8xl lg:text-[9rem]">
+              <h1 className="mb-6 text-6xl font-bold leading-[0.92] tracking-tight text-white md:text-8xl lg:text-[9rem]">
                 {PERSONAL_INFO.name.split(' ').map((word, i) => (
                   <span key={i} className="block">
                     {word}
                   </span>
                 ))}
               </h1>
-              <p className="mx-auto mb-12 max-w-lg text-xl font-light text-zinc-300 md:mx-0 md:text-2xl">
+              <p className="mx-auto max-w-lg text-xl font-light text-zinc-300 md:mx-0 md:text-2xl">
                 {tr(PERSONAL_INFO.title)}. {t('tagline')}
               </p>
-              <div className="flex flex-wrap justify-center gap-4 md:justify-start">
+            </div>
+          </Beat>
+
+          {/* Un pico por proyecto */}
+          {projects.map((p, i) => (
+            <Beat key={p.id} progress={scrollYProgress} range={slots[i]} align={i % 2 ? 'left' : 'right'}>
+              <div className="mx-auto w-full max-w-md md:mx-0">
+                <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.3em] text-zinc-400">
+                  {String(i + 1).padStart(2, '0')} — {tr(p.badge)}
+                </p>
+                <h2 className="mb-4 text-4xl font-bold leading-[0.95] tracking-tight text-white md:text-6xl">{p.title}</h2>
+                <p className="mb-6 line-clamp-4 text-base text-zinc-300">{tr(p.description)}</p>
                 <Link
-                  to="/projects"
-                  className="flex items-center gap-2 rounded-lg bg-white px-6 py-3 text-sm font-medium text-black transition-all hover:bg-zinc-100"
+                  to={`/projects#proyecto-${p.id}`}
+                  className="glass-chip inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm text-zinc-100 hover:text-white"
                 >
-                  {t('viewProjects')}
+                  {t('viewProject')}
                   <Arrow />
                 </Link>
-                <a
-                  href={SOCIAL_LINKS.linkedin}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="glass-chip flex items-center gap-2 rounded-lg px-6 py-3 text-sm text-zinc-200 transition-all hover:text-white"
-                >
-                  LinkedIn
-                </a>
               </div>
-            </div>
-          </Chapter>
+            </Beat>
+          ))}
 
-          {/* 02 — Se rompe: la presión, y lo que se construye con ella */}
-          <Chapter progress={scrollYProgress} range={[0.3, 0.4, 0.58, 0.66]}>
-            <div className="mx-auto w-full max-w-xl md:mx-0">
-              <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.3em] text-zinc-500">02 — {t('chapterBreakLabel')}</p>
-              <h2 className="mb-6 text-5xl font-bold leading-[0.95] tracking-tight text-white md:text-7xl">{t('chapterBreakTitle')}</h2>
-              <p className="mb-10 text-lg text-zinc-300">{t('chapterBreakBody')}</p>
-              <dl className="grid grid-cols-3 gap-6 border-t border-white/10 pt-6">
-                {STATS.map((s) => (
-                  <div key={s.key} className="flex flex-col-reverse">
-                    <dt className="mt-1 text-[11px] uppercase tracking-[0.18em] text-zinc-500">{t(s.key)}</dt>
-                    <dd className="text-3xl font-bold tabular-nums text-white md:text-4xl">{s.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </Chapter>
-
-          {/* 03 — Se reconstruye: la llamada a escribirle */}
-          <Chapter progress={scrollYProgress} range={[0.64, 0.74, 0.99, 1]} visible={[0, 1, 1, 1]}>
-            <div className="mx-auto w-full max-w-xl md:mx-0">
-              <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.3em] text-zinc-500">03 — {t('chapterRebuildLabel')}</p>
-              <h2 className="mb-6 text-5xl font-bold leading-[0.95] tracking-tight text-white md:text-7xl">{t('chapterRebuildTitle')}</h2>
-              <p className="mb-10 text-lg text-zinc-300">{t('chapterRebuildBody')}</p>
+          {/* Cierre */}
+          <Beat progress={scrollYProgress} range={[0.88, 0.93, 1, 1]} keepEnd>
+            <div className="w-full">
+              <h2 className="mb-6 text-5xl font-bold leading-[0.95] tracking-tight text-white md:text-7xl">{t('flightEndTitle')}</h2>
               <div className="flex flex-wrap justify-center gap-4 md:justify-start">
                 <a
                   href={`mailto:${SOCIAL_LINKS.email}`}
@@ -203,12 +223,20 @@ const Hero = () => {
                   {t('writeMe')}
                   <Arrow />
                 </a>
+                <a
+                  href={SOCIAL_LINKS.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="glass-chip flex items-center gap-2 rounded-lg px-6 py-3 text-sm text-zinc-200 hover:text-white"
+                >
+                  LinkedIn
+                </a>
                 <Link to="/projects" className="glass-chip flex items-center gap-2 rounded-lg px-6 py-3 text-sm text-zinc-200 hover:text-white">
                   {t('viewProjects')}
                 </Link>
               </div>
             </div>
-          </Chapter>
+          </Beat>
         </div>
       </div>
     </section>
