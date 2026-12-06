@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { Canvas, useFrame, useLoader } from '@react-three/fiber'
-import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/drei'
+import { Environment, Lightformer, MeshReflectorMaterial, useGLTF } from '@react-three/drei'
 import { Bloom, EffectComposer, Noise, Vignette } from '@react-three/postprocessing'
 import {
   AdditiveBlending,
@@ -10,6 +10,7 @@ import {
   Color,
   DoubleSide,
   Fog,
+  MeshBasicMaterial,
   MeshPhysicalMaterial,
   SRGBColorSpace,
   Shape,
@@ -18,11 +19,9 @@ import {
   Vector3,
   type Group,
   type Mesh,
-  type MeshBasicMaterial,
   type Points,
 } from 'three'
 import { story } from './scrollStore'
-import { buildObsidianSphere } from './obsidianGeometry'
 
 /**
  * El recorrido de la esfera de obsidiana, guiado por el scroll (story.progress):
@@ -51,59 +50,136 @@ const openness = (p: number) => smooth(...PHASES.open, p) * (1 - smooth(...PHASE
 
 /* ── La esfera ─────────────────────────────── */
 
+/** Modelos hechos en Blender: placas talladas con la luz del núcleo horneada. */
+const MODEL = { glb: '/models/sphere_desktop.glb', baked: '/models/plates_desktop.webp' }
+
+/**
+ * Prepara la geometría del GLB para el shader: pasa los atributos cuantizados
+ * (meshopt) a float, aplica la transformación del nodo y deja aCenter/aRand.
+ * El exportador de glTF no rota los atributos propios a "Y arriba", así que se
+ * prueba qué convención deja cada vértice más cerca del centro de su placa.
+ */
+const prepareGeometry = (mesh: Mesh) => {
+  const src = mesh.geometry as BufferGeometry
+  const g = new BufferGeometry()
+  for (const name of ['position', 'normal', 'uv'] as const) {
+    const a = src.getAttribute(name)
+    if (!a) continue
+    const out = new Float32Array(a.count * a.itemSize)
+    for (let i = 0; i < a.count; i++) {
+      out[i * a.itemSize] = a.getX(i)
+      if (a.itemSize > 1) out[i * a.itemSize + 1] = a.getY(i)
+      if (a.itemSize > 2) out[i * a.itemSize + 2] = a.getZ(i)
+    }
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize))
+  }
+  if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>))
+  mesh.updateWorldMatrix(true, false)
+  g.applyMatrix4(mesh.matrixWorld)
+
+  const c = src.getAttribute('_center') ?? src.getAttribute('_CENTER')
+  const r = src.getAttribute('_rand') ?? src.getAttribute('_RAND')
+  const pos = g.getAttribute('position')
+  const centers = new Float32Array(pos.count * 3)
+  let errRaw = 0
+  let errYup = 0
+  for (let i = 0; i < Math.min(pos.count, 400); i++) {
+    const px = pos.getX(i)
+    const py = pos.getY(i)
+    const pz = pos.getZ(i)
+    errRaw += Math.hypot(px - c.getX(i), py - c.getY(i), pz - c.getZ(i))
+    errYup += Math.hypot(px - c.getX(i), py - c.getZ(i), pz + c.getY(i))
+  }
+  const yup = errYup < errRaw
+  for (let i = 0; i < pos.count; i++) {
+    centers[i * 3] = c.getX(i)
+    centers[i * 3 + 1] = yup ? c.getZ(i) : c.getY(i)
+    centers[i * 3 + 2] = yup ? -c.getY(i) : c.getZ(i)
+  }
+  g.setAttribute('aCenter', new BufferAttribute(centers, 3))
+  const rands = new Float32Array(pos.count)
+  for (let i = 0; i < pos.count; i++) rands[i] = r.getX(i)
+  g.setAttribute('aRand', new BufferAttribute(rands, 1))
+  g.computeBoundingSphere()
+  return g
+}
+
+/** Inyecta la apertura de la esfera en cualquier material de three. */
+const openShader = (uniforms: { uOpen: { value: number }; uTime: { value: number } }) =>
+  (shader: { uniforms: Record<string, unknown>; vertexShader: string }) => {
+    shader.uniforms.uOpen = uniforms.uOpen
+    shader.uniforms.uTime = uniforms.uTime
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec3 aCenter;
+        attribute float aRand;
+        uniform float uOpen;
+        uniform float uTime;
+        vec3 rot(vec3 v, vec3 axis, float a) {
+          return v * cos(a) + cross(axis, v) * sin(a) + axis * dot(axis, v) * (1.0 - cos(a));
+        }
+        vec3 plateAxis() { return normalize(cross(normalize(aCenter), vec3(0.31, 0.95, 0.12)) + 0.0001); }
+        float plateAmt() { return uOpen * (0.55 + aRand * 1.6); }
+        float plateAng() { return plateAmt() * (aRand - 0.5) * 3.0 + uOpen * sin(uTime * 0.6 + aRand * 20.0) * 0.25; }`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        objectNormal = rot(objectNormal, plateAxis(), plateAng());`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `vec3 transformed = rot(position - aCenter, plateAxis(), plateAng()) + aCenter;
+        transformed += normalize(aCenter) * plateAmt() * 2.4;
+        transformed += vec3(sin(uTime * 0.5 + aRand * 31.0), cos(uTime * 0.4 + aRand * 17.0), 0.0) * 0.12 * uOpen;`,
+      )
+  }
+
 const Sphere = ({ lite }: { lite: boolean }) => {
-  const geometry = useMemo(() => buildObsidianSphere(R, lite ? 2 : 3), [lite])
+  const gltf = useGLTF(MODEL.glb, false, true)
+  const baked = useLoader(TextureLoader, MODEL.baked)
+  const geometry = useMemo(() => {
+    let found: Mesh | null = null
+    gltf.scene.traverse((o) => {
+      if (!found && (o as Mesh).isMesh) found = o as Mesh
+    })
+    if (!found) throw new Error('El GLB no tiene malla')
+    return prepareGeometry(found)
+  }, [gltf])
   const uniforms = useMemo(() => ({ uOpen: { value: 0 }, uTime: { value: 0 } }), [])
   const material = useMemo(() => {
-    const m = new MeshPhysicalMaterial({
-      color: '#060607',
-      roughness: 0.22,
-      metalness: 0.35,
-      clearcoat: 1,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.6,
-      flatShading: true,
-    })
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uOpen = uniforms.uOpen
-      shader.uniforms.uTime = uniforms.uTime
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          attribute vec3 aCenter;
-          attribute float aRand;
-          uniform float uOpen;
-          uniform float uTime;
-          // Gira v alrededor del eje (normalizado) por el ángulo a (Rodrigues)
-          vec3 rot(vec3 v, vec3 axis, float a) {
-            return v * cos(a) + cross(axis, v) * sin(a) + axis * dot(axis, v) * (1.0 - cos(a));
-          }`,
-        )
-        .replace(
-          '#include <beginnormal_vertex>',
-          `#include <beginnormal_vertex>
-          vec3 pDir = normalize(aCenter);
-          vec3 pAxis = normalize(cross(pDir, vec3(0.31, 0.95, 0.12)) + 0.0001);
-          float pAmt = uOpen * (0.55 + aRand * 1.6);
-          float pAng = pAmt * (aRand - 0.5) * 3.0 + uOpen * sin(uTime * 0.6 + aRand * 20.0) * 0.25;
-          objectNormal = rot(objectNormal, pAxis, pAng);`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `vec3 transformed = rot(position - aCenter, pAxis, pAng) + aCenter;
-          transformed += pDir * pAmt * 2.4;
-          transformed += vec3(sin(uTime * 0.5 + aRand * 31.0), cos(uTime * 0.4 + aRand * 17.0), 0.0) * 0.12 * uOpen;`,
-        )
-    }
+    baked.colorSpace = SRGBColorSpace
+    baked.flipY = false
+    // Celular: solo la luz horneada (barato). Computador: además reflejos de obsidiana.
+    const m = lite
+      ? new MeshBasicMaterial({ map: baked })
+      : new MeshPhysicalMaterial({
+          color: '#050506',
+          emissive: '#ffffff',
+          emissiveMap: baked,
+          emissiveIntensity: 1.1,
+          roughness: 0.2,
+          metalness: 0.3,
+          clearcoat: 1,
+          clearcoatRoughness: 0.06,
+          envMapIntensity: 1.4,
+          flatShading: true,
+        })
+    m.onBeforeCompile = openShader(uniforms)
     return m
-  }, [uniforms])
+  }, [baked, lite, uniforms])
 
   const group = useRef<Group>(null)
   useFrame((state, delta) => {
     const p = story.progress
     uniforms.uTime.value = state.clock.elapsedTime
     uniforms.uOpen.value += (openness(p) - uniforms.uOpen.value) * (1 - Math.exp(-delta * 4))
+    // Abierta, la cara interior iluminada se apaga para que las placas se lean negras
+    const glow = 1 - uniforms.uOpen.value * 0.75
+    if (material instanceof MeshPhysicalMaterial) material.emissiveIntensity = 1.1 * glow
+    else material.color.setScalar(glow)
     const g = group.current
     if (g) {
       const spin = 0.06 + smooth(...PHASES.inside, p) * 0.25
@@ -115,7 +191,7 @@ const Sphere = ({ lite }: { lite: boolean }) => {
 
   return (
     <group ref={group}>
-      <mesh geometry={geometry} material={material} castShadow />
+      <mesh geometry={geometry} material={material} />
     </group>
   )
 }
@@ -137,7 +213,7 @@ const Core = () => {
   })
   return (
     <mesh ref={ref}>
-      <icosahedronGeometry args={[1, 4]} />
+      <icosahedronGeometry args={[1, 2]} />
       <meshBasicMaterial color={new Color(2, 2, 2)} toneMapped={false} />
     </mesh>
   )
@@ -306,8 +382,8 @@ const KEYS: { p: number; pos: [number, number, number]; look: [number, number, n
 ]
 
 const Rig = ({ offsetX, lite }: { offsetX: number; lite: boolean }) => {
-  const zMul = lite ? 1.45 : 1
-  const lookY = lite ? -1.3 : 0
+  const zMul = lite ? 1.75 : 1
+  const lookY = lite ? -1.6 : 0
   const look = useMemo(() => new Vector3(), [])
   const target = useMemo(() => new Vector3(), [])
   useFrame((state, delta) => {
@@ -344,9 +420,9 @@ interface ObsidianSceneProps {
 
 const ObsidianScene = ({ onReady, lite = false, offsetX = 0, projectImages, projectSlots }: ObsidianSceneProps) => (
   <Canvas
-    dpr={lite ? [1, 1.25] : [1, 1.5]}
+    dpr={lite ? 1 : [1, 1.5]}
     camera={{ position: [0, 0.3, 8.6], fov: 38, near: 0.1, far: 60 }}
-    gl={{ antialias: false, powerPreference: 'high-performance' }}
+    gl={{ antialias: lite, powerPreference: 'high-performance', stencil: false }}
     onCreated={({ gl, scene }) => {
       gl.setClearColor('#040404')
       scene.fog = new Fog(new Color('#040404'), 9, 24)
@@ -358,17 +434,17 @@ const ObsidianScene = ({ onReady, lite = false, offsetX = 0, projectImages, proj
     <Core />
     <Sphere lite={lite} />
     <ProjectPlates images={projectImages} slots={projectSlots} wide={!lite} />
-    <Dust count={lite ? 300 : 900} />
+    {!lite && <Dust count={700} />}
 
     {/* Piso de espejo */}
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -R - 0.35, 0]}>
       <planeGeometry args={[60, 60]} />
       {lite ? (
-        <meshStandardMaterial color="#030303" roughness={0.3} metalness={0.7} />
+        <meshBasicMaterial color="#060606" />
       ) : (
         <MeshReflectorMaterial
           blur={[300, 80]}
-          resolution={512}
+          resolution={256}
           mixBlur={1}
           mixStrength={3}
           roughness={0.85}
@@ -382,18 +458,20 @@ const ObsidianScene = ({ onReady, lite = false, offsetX = 0, projectImages, proj
       )}
     </mesh>
 
-    <Environment resolution={256} frames={1}>
+    {!lite && <Environment resolution={128} frames={1}>
       <Lightformer form="rect" intensity={3} position={[0, 6, -2]} rotation-x={Math.PI / 2} scale={[10, 2, 1]} />
       <Lightformer form="rect" intensity={2} position={[-6, 1, 2]} rotation-y={Math.PI / 2} scale={[6, 0.4, 1]} />
       <Lightformer form="rect" intensity={1.4} position={[6, -1, 3]} rotation-y={-Math.PI / 2} scale={[6, 0.3, 1]} />
       <Lightformer form="ring" intensity={0.8} position={[0, 0, 8]} scale={4} />
-    </Environment>
+    </Environment>}
 
-    <EffectComposer multisampling={0}>
-      <Bloom intensity={lite ? 0.8 : 1} luminanceThreshold={0.95} luminanceSmoothing={0.15} mipmapBlur />
-      <Noise opacity={0.06} />
-      <Vignette eskil={false} offset={0.25} darkness={0.85} />
-    </EffectComposer>
+    {!lite && (
+      <EffectComposer multisampling={0}>
+        <Bloom intensity={1} luminanceThreshold={0.95} luminanceSmoothing={0.15} mipmapBlur />
+        <Noise opacity={0.05} />
+        <Vignette eskil={false} offset={0.25} darkness={0.85} />
+      </EffectComposer>
+    )}
   </Canvas>
 )
 
