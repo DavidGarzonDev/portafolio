@@ -4,9 +4,7 @@ import { AnimatePresence } from 'framer-motion'
 import Header from './pages/Header'
 import Footer from './pages/Footer'
 import Hero from './pages/Hero'
-import TechSlider from './components/TechSlider'
 import CustomCursor from './components/CustomCursor'
-import Particles from './components/Particles'
 import PageTransition from './components/PageTransition'
 import ScrollToTop from './components/ScrollToTop'
 import useLanguage from './i18n/useLanguage'
@@ -35,10 +33,10 @@ const NotFound = () => {
 
 const App = () => {
   const location = useLocation()
+  const home = location.pathname === '/'
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0a0a0a] isolate">
-      <Particles />
+    <div className={`min-h-screen flex flex-col isolate ${home ? 'bg-paper' : 'bg-[#0a0a0a]'}`}>
       <ScrollToTop />
       <CustomCursor />
       <Header />
@@ -49,7 +47,6 @@ const App = () => {
               <Route path="/" element={
                 <PageTransition>
                   <Hero />
-                  <TechSlider />
                 </PageTransition>
               } />
               <Route path="/about" element={
@@ -63,7 +60,7 @@ const App = () => {
           </AnimatePresence>
         </Suspense>
       </main>
-      <Footer />
+      {!home && <Footer />}
     </div>
   )
 }

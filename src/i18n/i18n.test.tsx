@@ -55,13 +55,13 @@ describe('idioma', () => {
         </LanguageProvider>
       </MemoryRouter>,
     )
-    expect(screen.getAllByText('Sobre mí').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('DESARROLLADOR FULLSTACK').length).toBeGreaterThan(0)
     expect(document.documentElement.lang).toBe('es')
 
     fireEvent.click(screen.getAllByRole('button', { name: UI.switchLanguage.es })[0])
 
-    expect(screen.getAllByText('About').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Sobre mí')).toBeNull()
+    expect(screen.getAllByText('FULLSTACK DEVELOPER').length).toBeGreaterThan(0)
+    expect(screen.queryByText('DESARROLLADOR FULLSTACK')).toBeNull()
     expect(document.documentElement.lang).toBe('en')
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe('en')
   })

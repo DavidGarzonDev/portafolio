@@ -32,17 +32,12 @@ export const UI = {
 
   // Portada
   available: { es: 'Disponible para proyectos', en: 'Available for projects' },
-  scrollHint: { es: 'Baja para volar', en: 'Scroll to fly' },
-  soundOn: { es: 'Activar sonido', en: 'Sound on' },
-  soundOff: { es: 'Apagar sonido', en: 'Sound off' },
-  viewProject: { es: 'Ver proyecto', en: 'View project' },
+  inkHeadline: { es: 'No me rindo.', en: "I don't give up." },
+  menuHome: { es: 'Inicio', en: 'Home' },
+  menuContact: { es: 'Contacto', en: 'Contact' },
+  contactEyebrow: { es: 'Contacto', en: 'Contact' },
   flightEndTitle: { es: 'Construyamos lo tuyo.', en: "Let's build yours." },
   writeMe: { es: 'Escríbeme', en: 'Write to me' },
-  openTitle: { es: 'Lo que llevo dentro.', en: 'What I carry inside.' },
-  insideTitle: { es: 'Construido para resistir.', en: 'Built to last.' },
-  statModules: { es: 'Módulos', en: 'Modules' },
-  statTests: { es: 'Archivos de pruebas', en: 'Test files' },
-  statPrs: { es: 'Pull requests', en: 'Pull requests' },
   aboutMe: { es: 'Sobre mí', en: 'About me' },
   tagline: {
     es: 'Construyo software completo, de la idea al producto.',

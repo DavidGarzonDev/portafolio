@@ -1,9 +1,5 @@
 import type { Localized } from '@/i18n/types'
 
-export const NAV_ITEMS = [
-  { label: { es: 'Sobre mí', en: 'About' }, href: '/about' },
-] as const satisfies readonly { label: Localized; href: string }[]
-
 export const SOCIAL_LINKS = {
   github: 'https://github.com/DavidGarzonDev',
   linkedin: 'https://www.linkedin.com/in/davidgarzondev/',
