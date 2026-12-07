@@ -55,13 +55,13 @@ describe('idioma', () => {
         </LanguageProvider>
       </MemoryRouter>,
     )
-    expect(screen.getAllByText('Pulsa Enter').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Entrar con sonido').length).toBeGreaterThan(0)
     expect(document.documentElement.lang).toBe('es')
 
     fireEvent.click(screen.getAllByRole('button', { name: UI.switchLanguage.es })[0])
 
-    expect(screen.getAllByText('Press Enter').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Pulsa Enter')).toBeNull()
+    expect(screen.getAllByText('Enter with sound').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Entrar con sonido')).toBeNull()
     expect(document.documentElement.lang).toBe('en')
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe('en')
   })

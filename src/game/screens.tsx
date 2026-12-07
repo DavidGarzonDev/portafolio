@@ -56,9 +56,29 @@ const Chips = ({ items, label }: { items: readonly string[]; label?: string }) =
   </ul>
 )
 
+/** Tabla de datos de la ficha, como las estadísticas de un juego. */
+const Stats = ({ rows }: { rows: [string, ReactNode][] }) => (
+  <dl className="grid grid-cols-[auto_minmax(0,1fr)] border-t border-white/12 font-mono text-[11px] uppercase tracking-[0.12em]">
+    {rows.map(([k, v]) => (
+      <div key={k} className="contents">
+        <dt className="border-b border-white/12 py-2.5 pr-8 text-white/45">{k}</dt>
+        <dd className="border-b border-white/12 py-2.5 text-right text-white/90">{v}</dd>
+      </div>
+    ))}
+  </dl>
+)
+
+/** Dos columnas: lista a la izquierda (deja abajo el espacio de la radio) y ficha a la derecha. */
+const Split = ({ rail, children }: { rail: ReactNode; children: ReactNode }) => (
+  <div className="flex h-full flex-col gap-8 lg:grid lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:gap-[5vw]">
+    <div className="lg:flex lg:h-full lg:flex-col lg:justify-center lg:pb-[var(--rail-pad,0px)]">{rail}</div>
+    <div className="lg:flex lg:h-full lg:flex-col lg:justify-center">{children}</div>
+  </div>
+)
+
 /** Contenedor de una pantalla interna: título y panel con su propio scroll en el teléfono. */
 const Screen = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div data-scroll className="h-full overflow-y-auto overscroll-contain pb-6 md:overflow-visible md:pb-0">
+  <div data-scroll className="h-full overflow-y-auto overscroll-contain pb-[calc(24px+var(--radio-pad,0px))] lg:overflow-visible lg:pb-0">
     <h1 className="sr-only">{title}</h1>
     {children}
   </div>
@@ -80,6 +100,8 @@ const Detail = ({ k, children }: { k: string; children: ReactNode }) => (
 
 /* ── Proyectos: selección de misión ─────────────────────────────── */
 
+const domain = (url?: string) => (url ? url.replace(/^https?:\/\//, '').replace(/\/$/, '') : undefined)
+
 export const ProjectsScreen = ({ index, setIndex, onBack }: { index: number; setIndex: (i: number) => void; onBack: () => void }) => {
   const { t, tr } = useLanguage()
   const current = PROJECTS[index]
@@ -97,59 +119,70 @@ export const ProjectsScreen = ({ index, setIndex, onBack }: { index: number; set
     },
   })
   const p = current.project
+  const [client, status] = tr(p.badge).split(' · ')
   return (
     <Screen title={t('menuProjects')}>
-      <div className="grid h-full grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-12 md:gap-12">
-        <nav className="md:col-span-4 md:self-center" aria-label={t('menuProjects')}>
-          <Label className="mb-4">{t('selectProject')}</Label>
-          <ul className="flex flex-col gap-1">
-            {PROJECTS.map(({ project }, i) => (
-              <li key={project.id}>
-                <Option active={i === index} onHover={() => setIndex(i)} onClick={() => setIndex(i)} layoutId="sel-projects" className="py-2.5">
-                  <span className="font-mono text-[11px] opacity-60">{pad(i + 1)}</span>
-                  <span className="flex flex-col">
-                    <span className="font-display text-[clamp(1.35rem,2.1vw,2rem)] uppercase leading-none">{project.title}</span>
-                    <span className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] opacity-60">{tr(project.badge)}</span>
-                  </span>
-                </Option>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <section className="md:col-span-8 md:self-center" aria-live="polite">
+      <Split
+        rail={
+          <nav aria-label={t('menuProjects')}>
+            <Label className="mb-3 px-4">{t('selectProject')}</Label>
+            <ul className="flex flex-col">
+              {PROJECTS.map(({ project }, i) => (
+                <li key={project.id}>
+                  <Option active={i === index} onHover={() => setIndex(i)} onClick={() => setIndex(i)} layoutId="sel-projects" className="py-3">
+                    <span className="w-6 font-mono text-[11px] tabular-nums opacity-60">{pad(i + 1)}</span>
+                    <span className="font-display text-[clamp(1.3rem,1.8vw,1.75rem)] uppercase leading-none tracking-[0.01em]">{project.title}</span>
+                  </Option>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        }
+      >
+        <section aria-live="polite">
           <Detail k={p.id}>
-            <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr] lg:items-center">
+            <div className="grid gap-8 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
               <Framed src={current.image} alt={`${t('projectScreenshot')}: ${p.title}`} className="aspect-[16/10]" />
               <div>
                 <Label>
-                  {pad(index + 1)} / {pad(PROJECTS.length)} · {tr(p.badge)}
+                  {t('mission')} {pad(index + 1)} / {pad(PROJECTS.length)}
                 </Label>
-                <h2 className="mt-3 font-display text-[clamp(2.25rem,4.2vw,4rem)] uppercase leading-[0.92]">
+                <h2 className="mt-3 font-display text-[clamp(2.4rem,4vw,3.75rem)] uppercase leading-[0.92]">
                   <Scramble text={p.title} />
                 </h2>
-                <p className="mt-4 text-[14px] leading-relaxed text-white/70">{tr(p.description)}</p>
+                <p className="mt-4 text-[14.5px] leading-relaxed text-white/70">{tr(p.description)}</p>
               </div>
             </div>
-            <div className="mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-              <Chips items={p.technologies} label={`${t('technologiesOf')} ${p.title}`} />
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {p.siteLink && (
-                  <ActionButton keyLabel="ENTER" href={p.siteLink} external primary>
-                    {t('viewSite')} ↗
-                  </ActionButton>
-                )}
-                {p.githubLink && (
-                  <ActionButton href={p.githubLink} external>
-                    GitHub ↗
-                  </ActionButton>
-                )}
-                {!p.siteLink && !p.githubLink && <Label className="border border-white/20 px-3 py-2.5">{t('privateProject')}</Label>}
+            <div className="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+              <div>
+                <Label className="mb-3">{t('loadout')}</Label>
+                <Chips items={p.technologies} label={`${t('technologiesOf')} ${p.title}`} />
+              </div>
+              <div className="flex flex-col gap-5">
+                <Stats
+                  rows={[
+                    [t('statClient'), client],
+                    [t('statStatus'), status ?? '—'],
+                    [t('statSite'), domain(p.siteLink) ?? (p.githubLink ? 'GitHub' : t('privateProject'))],
+                  ]}
+                />
+                <div className="flex flex-wrap gap-2">
+                  {p.siteLink && (
+                    <ActionButton keyLabel="ENTER" href={p.siteLink} external primary>
+                      {t('viewSite')} ↗
+                    </ActionButton>
+                  )}
+                  {p.githubLink && (
+                    <ActionButton href={p.githubLink} external>
+                      GitHub ↗
+                    </ActionButton>
+                  )}
+                </div>
               </div>
             </div>
           </Detail>
         </section>
-      </div>
+      </Split>
     </Screen>
   )
 }
@@ -162,48 +195,58 @@ export const ExperienceScreen = ({ index, setIndex, onBack }: { index: number; s
   const e = EXPERIENCE[index]
   return (
     <Screen title={t('menuExperience')}>
-      <div className="grid h-full grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-12 md:gap-12">
-        <nav className="md:col-span-4 md:self-center" aria-label={t('menuExperience')}>
-          <Label className="mb-4">{t('careerLog')}</Label>
-          <ul className="flex flex-col gap-1">
-            {EXPERIENCE.map((item, i) => (
-              <li key={item.id}>
-                <Option active={i === index} onHover={() => setIndex(i)} onClick={() => setIndex(i)} layoutId="sel-exp" className="py-2.5">
-                  <span className="font-mono text-[11px] opacity-60">{pad(i + 1)}</span>
-                  <span className="flex flex-col">
-                    <span className="font-display text-[clamp(1.25rem,1.9vw,1.85rem)] uppercase leading-none">{item.company}</span>
-                    <span className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] opacity-60">
-                      {item.type === 'work' ? t('experienceTitle') : t('educationTitle')} · {tr(item.duration)}
+      <Split
+        rail={
+          <nav aria-label={t('menuExperience')}>
+            <Label className="mb-3 px-4">{t('careerLog')}</Label>
+            <ul className="flex flex-col">
+              {EXPERIENCE.map((item, i) => (
+                <li key={item.id}>
+                  <Option active={i === index} onHover={() => setIndex(i)} onClick={() => setIndex(i)} layoutId="sel-exp" className="py-3">
+                    <span className="w-6 font-mono text-[11px] tabular-nums opacity-60">{pad(i + 1)}</span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-display text-[clamp(1.2rem,1.65vw,1.6rem)] uppercase leading-none">{item.company}</span>
+                      <span className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.14em] opacity-60">{tr(item.duration)}</span>
                     </span>
-                  </span>
-                </Option>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <section className="md:col-span-8 md:self-center" aria-live="polite">
+                  </Option>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        }
+      >
+        <section aria-live="polite">
           <Detail k={e.id}>
-            <div className="flex items-center gap-4">
-              {e.logo && <img src={LOGOS[e.logo]} alt={`${t('logoOf')} ${e.company}`} className="h-12 w-auto max-w-[9rem] object-contain brightness-0 invert" />}
-              <div className="flex flex-wrap gap-2">
-                {e.current && <span className="bg-white px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-black">{t('current')}</span>}
-                {e.internship && <span className="border border-white/40 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]">{t('internship')}</span>}
-              </div>
+            <div className="flex flex-wrap items-center gap-4">
+              {e.logo && <img src={LOGOS[e.logo]} alt={`${t('logoOf')} ${e.company}`} className="h-10 w-auto max-w-[8rem] object-contain brightness-0 invert" />}
+              {e.current && <span className="bg-white px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-black">{t('current')}</span>}
+              {e.internship && <span className="border border-white/40 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]">{t('internship')}</span>}
             </div>
-            <h2 className="mt-5 font-display text-[clamp(2.25rem,4.2vw,4rem)] uppercase leading-[0.92]">
+            <h2 className="mt-6 font-display text-[clamp(2.4rem,4vw,3.75rem)] uppercase leading-[0.92]">
               <Scramble text={tr(e.role)} />
             </h2>
-            <Label className="mt-3">
-              {e.company} · {tr(e.duration)} · {tr(e.location)}
-            </Label>
-            {e.achievement && <p className="mt-5 border-l-2 border-white pl-3 font-mono text-[12px] uppercase tracking-[0.1em]">★ {tr(e.achievement)}</p>}
-            <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-white/70">{tr(e.description)}</p>
-            <div className="mt-6">
-              <Chips items={e.tags} label={t('technologiesUsed')} />
+            <div className="mt-7 grid gap-8 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+              <div>
+                {e.achievement && (
+                  <p className="mb-5 border-l-2 border-white pl-3 font-mono text-[11.5px] uppercase tracking-[0.1em] text-white">★ {tr(e.achievement)}</p>
+                )}
+                <p className="text-[14.5px] leading-relaxed text-white/70">{tr(e.description)}</p>
+              </div>
+              <div className="flex flex-col gap-6">
+                <Stats
+                  rows={[
+                    [t('statOrg'), e.company],
+                    [t('statPeriod'), tr(e.duration)],
+                    [t('statLocation'), tr(e.location)],
+                    [t('statType'), e.type === 'work' ? t('experienceTitle') : t('educationTitle')],
+                  ]}
+                />
+                <Chips items={e.tags} label={t('technologiesUsed')} />
+              </div>
             </div>
           </Detail>
         </section>
-      </div>
+      </Split>
     </Screen>
   )
 }
@@ -215,21 +258,30 @@ export const ProfileScreen = ({ onBack }: { onBack: () => void }) => {
   useGameKeys({ count: 0, index: 0, setIndex: () => {}, onBack })
   return (
     <Screen title={t('menuProfile')}>
-      <div className="grid h-full grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-12 md:items-center md:gap-12">
-        <Framed src={MiFoto} alt={`${t('photoOf')} ${PERSONAL_INFO.name}`} className="aspect-[4/5] max-h-[62svh] md:col-span-4" />
-        <div className="md:col-span-8">
-          <Label>
-            {t('playerCard')} · {PERSONAL_INFO.location}
-          </Label>
-          <h2 className="mt-3 font-display text-[clamp(2.5rem,5vw,4.75rem)] uppercase leading-[0.9]">
+      <Split
+        rail={
+          <div className="flex flex-col gap-5">
+            <Framed src={MiFoto} alt={`${t('photoOf')} ${PERSONAL_INFO.name}`} className="aspect-square w-40 lg:w-full lg:max-w-[260px]" />
+            <Stats
+              rows={[
+                [t('statClass'), 'Full stack'],
+                [t('statLocation'), PERSONAL_INFO.location.split(',')[0]],
+                [t('statStatus'), t('available')],
+              ]}
+            />
+          </div>
+        }
+      >
+        <div>
+          <Label>{t('playerCard')}</Label>
+          <h2 className="mt-3 font-display text-[clamp(2.6rem,4.6vw,4.5rem)] uppercase leading-[0.9]">
             <Scramble text={PERSONAL_INFO.name} />
           </h2>
-          <p className="mt-2 font-mono text-[12px] uppercase tracking-[0.16em] text-white/60">{tr(PERSONAL_INFO.title)}</p>
-          <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-white/75">{tr(PERSONAL_INFO.description)}</p>
-          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-white/55">{tr(PERSONAL_INFO.passion)}</p>
-          <Label className="mb-2 mt-6">{t('loadout')}</Label>
-          <Chips items={TECH_STACK.map((s) => s.name)} label={t('techListLabel')} />
-          <div className="mt-7 flex flex-wrap gap-2">
+          <p className="mt-5 max-w-3xl text-[14.5px] leading-relaxed text-white/75">{tr(PERSONAL_INFO.description)}</p>
+          <p className="mt-3 max-w-3xl text-[14.5px] leading-relaxed text-white/55">{tr(PERSONAL_INFO.passion)}</p>
+          <Label className="mb-3 mt-8">{t('loadout')}</Label>
+          <Chips items={TECH_STACK.map((x) => x.name)} label={t('techListLabel')} />
+          <div className="mt-8 flex flex-wrap gap-2">
             <ActionButton href={CV_URL} external primary>
               {t('downloadCv')} ↓
             </ActionButton>
@@ -241,7 +293,7 @@ export const ProfileScreen = ({ onBack }: { onBack: () => void }) => {
             </ActionButton>
           </div>
         </div>
-      </div>
+      </Split>
     </Screen>
   )
 }
@@ -266,36 +318,42 @@ export const ContactScreen = ({ onBack }: { onBack: () => void }) => {
   })
   return (
     <Screen title={t('menuContact')}>
-      <div className="grid h-full grid-cols-[minmax(0,1fr)] gap-10 md:grid-cols-12 md:items-center md:gap-12">
-        <div className="md:col-span-6">
+      <Split
+        rail={
+          <nav aria-label={t('menuContact')}>
+            <Label className="mb-3 px-4">{t('channels')}</Label>
+            <ul className="flex flex-col">
+              {options.map((o, i) => (
+                <li key={o.label}>
+                  <Option active={i === index} onHover={() => setIndex(i)} layoutId="sel-contact" href={o.href} external={o.external} className="py-3" id={`contact-${i}`}>
+                    <span className="w-6 font-mono text-[11px] tabular-nums opacity-60">{pad(i + 1)}</span>
+                    <span className="font-display text-[clamp(1.3rem,1.8vw,1.75rem)] uppercase leading-none">{o.label}</span>
+                  </Option>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        }
+      >
+        <div>
           <Label>{t('available')}</Label>
-          <h2 className="mt-3 font-display text-[clamp(3rem,6.5vw,6.5rem)] uppercase leading-[0.88]">
+          <h2 className="mt-3 font-display text-[clamp(3rem,6vw,6rem)] uppercase leading-[0.88]">
             <Scramble text={t('flightEndTitle')} duration={600} />
           </h2>
-          <p className="mt-5 max-w-md text-[14px] leading-relaxed text-white/65">{t('contactIntro')}</p>
+          <p className="mt-5 max-w-lg text-[14.5px] leading-relaxed text-white/65">{t('contactIntro')}</p>
+          <AnimatePresence mode="wait">
+            <motion.p
+              key={index}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mt-8 break-all font-mono text-[13px] tracking-[0.06em] text-white"
+            >
+              → {options[index].detail}
+            </motion.p>
+          </AnimatePresence>
         </div>
-        <ul className="flex flex-col gap-1 md:col-span-6">
-          {options.map((o, i) => (
-            <li key={o.label}>
-              <Option
-                active={i === index}
-                onHover={() => setIndex(i)}
-                layoutId="sel-contact"
-                href={o.href}
-                external={o.external}
-                className="py-3.5"
-                id={`contact-${i}`}
-              >
-                <span className="font-mono text-[11px] opacity-60">{pad(i + 1)}</span>
-                <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
-                  <span className="font-display text-[clamp(1.5rem,2.6vw,2.4rem)] uppercase leading-none">{o.label}</span>
-                  <span className="min-w-0 max-w-full truncate font-mono text-[11px] normal-case tracking-[0.04em] opacity-70">{o.detail}</span>
-                </span>
-              </Option>
-            </li>
-          ))}
-        </ul>
-      </div>
+      </Split>
     </Screen>
   )
 }

@@ -141,21 +141,19 @@ export const Option = ({
       {active && (
         <motion.span
           layoutId={layoutId}
-          className="absolute inset-0 -z-10 bg-white"
+          className="absolute inset-0 -z-10 border-l-2 border-white bg-gradient-to-r from-white/[0.13] via-white/[0.05] to-transparent"
           transition={{ type: 'spring', stiffness: 520, damping: 42 }}
         />
       )}
       <span
         aria-hidden="true"
-        className={`w-4 shrink-0 font-mono text-[11px] transition-opacity ${active ? 'opacity-100' : 'opacity-0'}`}
-      >
-        ▶
-      </span>
+        className={`h-px shrink-0 bg-white transition-all duration-300 ${active ? 'w-5 opacity-100' : 'w-0 opacity-0'}`}
+      />
       {children}
     </>
   )
-  const cls = `relative isolate flex w-full items-center gap-3 px-3 text-left transition-colors duration-150 ${
-    active ? 'text-black' : 'text-white/45 hover:text-white'
+  const cls = `relative isolate flex w-full items-center gap-3 px-4 text-left transition-colors duration-200 ${
+    active ? 'text-white' : 'text-white/38 hover:text-white/80'
   } ${className}`
   const enter = () => {
     if (!active) {
