@@ -41,23 +41,37 @@ vec3 photo(vec2 uv) {
 `
 
 const FS = {
-  init: HEAD + IMAGE + `void main() { o = vec4(photo(vUv), 1.0); }`,
+  init: HEAD + IMAGE + `uniform float uMix;
+void main() { o = vec4(mix(uPaper, photo(vUv), uMix), 1.0); }`,
 
   /** Devuelve el tinte hacia la foto y, al dispersar, hacia el papel. */
   restore: HEAD + IMAGE + `
 uniform sampler2D uDye;
-uniform float uBack, uFade;
+uniform float uBack, uFade, uTime, uPatchy;
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
 void main() {
   vec3 c = texture(uDye, vUv).rgb;
-  c = mix(c, photo(vUv), uBack);
+  // Unas zonas recuerdan la forma antes que otras: se condensa como humo, no como fundido
+  float n = noise(vUv * vec2(5.0, 3.0) + uTime * 0.15) * 0.65 + noise(vUv * 13.0 - uTime * 0.2) * 0.35;
+  float k = mix(1.0, smoothstep(0.15, 0.85, n) * 2.2, uPatchy);
+  c = mix(c, photo(vUv), clamp(uBack * k, 0.0, 1.0));
   c = mix(c, uPaper, uFade);
   o = vec4(c, 1.0);
 }`,
 
   /** Corriente del agua: campo sin divergencia sacado de un ruido (curl noise). */
   ambient: HEAD + `
-uniform sampler2D uVel;
-uniform float uTime, uDt, uStrength, uAspect, uRise;
+uniform sampler2D uVel, uDye;
+uniform float uTime, uDt, uStrength, uAspect, uRise, uBuoy;
 float hash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -77,7 +91,11 @@ void main() {
   float e = 0.004;
   vec2 f = vec2(psi(p + vec2(0, e)) - psi(p - vec2(0, e)), -(psi(p + vec2(e, 0)) - psi(p - vec2(e, 0)))) / (2.0 * e);
   vec2 v = texture(uVel, vUv).xy;
-  v += (f * uStrength + vec2(0.0, uRise)) * uDt;
+  // El humo sube desde los bordes de la tinta (tonos medios), no el cuerpo entero
+  float ink = 1.0 - dot(texture(uDye, vUv).rgb, vec3(0.333));
+  float edge = ink * (1.0 - ink) * 4.0;
+  float flick = noise(p * 6.0 + vec2(0.0, -uTime * 0.5));
+  v += (f * uStrength + vec2(0.0, uRise + uBuoy * edge * flick)) * uDt;
   o = vec4(v, 0.0, 1.0);
 }`,
 
@@ -91,6 +109,17 @@ void main() {
   d.x *= uAspect;
   vec3 base = texture(uTarget, vUv).xyz;
   o = vec4(base + uColor * exp(-dot(d, d) / uRadius), 1.0);
+}`,
+
+  smoke: HEAD + `
+uniform sampler2D uTarget;
+uniform vec2 uPoint;
+uniform float uRadius, uAspect, uAmount;
+void main() {
+  vec2 d = vUv - uPoint;
+  d.x *= uAspect;
+  vec3 base = texture(uTarget, vUv).rgb;
+  o = vec4(mix(base, vec3(0.16), uAmount * exp(-dot(d, d) / uRadius)), 1.0);
 }`,
 
   advect: HEAD + `
@@ -175,7 +204,19 @@ void main() {
 
   display: HEAD + `
 uniform sampler2D uDye;
-void main() { o = vec4(texture(uDye, vUv).rgb, 1.0); }`,
+uniform float uTime;
+float h(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+void main() {
+  vec3 c = texture(uDye, vUv).rgb;
+  // Grano de película, más visible en los grises (como en la foto)
+  float g = h(gl_FragCoord.xy + fract(uTime * 7.0) * 917.0) - 0.5;
+  c += g * 0.035 * (0.35 + 0.65 * (1.0 - abs(dot(c, vec3(0.333)) * 2.0 - 1.0)));
+  o = vec4(c, 1.0);
+}`,
 }
 
 type Name = keyof typeof FS
@@ -350,6 +391,7 @@ export const createInkFluid = (canvas: HTMLCanvasElement, opts: FluidOptions): I
   }
 
   let built = false
+  let born = -1
   const build = () => {
     if (built) {
       for (const d of [dye, vel, prs]) {
@@ -374,7 +416,9 @@ export const createInkFluid = (canvas: HTMLCanvasElement, opts: FluidOptions): I
     built = true
     const pr = program('init')
     photo(pr)
+    gl.uniform1f(loc(pr, 'uMix'), 0)
     draw(pr, dye.read, dye.read)
+    born = -1
   }
   build()
 
@@ -389,14 +433,31 @@ export const createInkFluid = (canvas: HTMLCanvasElement, opts: FluidOptions): I
     vel.swap()
   }
 
+  const trail = (x: number, y: number, amount: number) => {
+    const pr = program('smoke')
+    tex(pr, 'uTarget', dye.read)
+    gl.uniform2f(loc(pr, 'uPoint'), x, y)
+    gl.uniform1f(loc(pr, 'uRadius'), 0.0007)
+    gl.uniform1f(loc(pr, 'uAspect'), aspect)
+    gl.uniform1f(loc(pr, 'uAmount'), amount)
+    draw(pr, dye.write, dye.read)
+    dye.swap()
+  }
+
   const pending: [number, number, number, number][] = []
 
   const step = (dt: number, time: number, d: number) => {
+    if (born < 0) born = time
+    // Entrada: el nombre se condensa desde el humo en unos 3 s
+    const age = time - born
+    const intro = Math.max(0, 1 - age / 3.2)
     let pr = program('ambient')
     tex(pr, 'uVel', vel.read)
+    tex(pr, 'uDye', dye.read)
+    gl.uniform1f(loc(pr, 'uBuoy'), 7 * (1 - d))
     gl.uniform1f(loc(pr, 'uTime'), time)
     gl.uniform1f(loc(pr, 'uDt'), dt)
-    gl.uniform1f(loc(pr, 'uStrength'), 0.42 + d * 0.9)
+    gl.uniform1f(loc(pr, 'uStrength'), 0.42 + d * 0.9 + intro * 1.6)
     gl.uniform1f(loc(pr, 'uAspect'), aspect)
     gl.uniform1f(loc(pr, 'uRise'), d * 34)
     draw(pr, vel.write, vel.read)
@@ -405,6 +466,8 @@ export const createInkFluid = (canvas: HTMLCanvasElement, opts: FluidOptions): I
     while (pending.length) {
       const [x, y, dx, dy] = pending.shift()!
       splat(x, y, dx * vel.read.w * 3.2, dy * vel.read.h * 3.2)
+      const speed = Math.hypot(dx * aspect, dy)
+      if (d < 0.5) trail(x, y, Math.min(0.28, speed * 9) * (1 - d * 2))
     }
 
     pr = program('curl')
@@ -478,18 +541,21 @@ export const createInkFluid = (canvas: HTMLCanvasElement, opts: FluidOptions): I
     dye.swap()
 
     // Memoria de la forma: el humo vuelve despacio a la foto
-    const back = (1 - Math.exp(-dt * 0.55)) * Math.pow(1 - Math.min(1, d), 2)
+    const back = (1 - Math.exp(-dt * (0.55 + intro * 1.1))) * Math.pow(1 - Math.min(1, d), 2)
     const fade = 1 - Math.exp(-dt * 2.4 * Math.max(0, d - 0.15))
     pr = program('restore')
     tex(pr, 'uDye', dye.read)
     photo(pr)
     gl.uniform1f(loc(pr, 'uBack'), back)
     gl.uniform1f(loc(pr, 'uFade'), fade)
+    gl.uniform1f(loc(pr, 'uTime'), time)
+    gl.uniform1f(loc(pr, 'uPatchy'), Math.min(1, intro * 1.6))
     draw(pr, dye.write, dye.read)
     dye.swap()
 
     pr = program('display')
     tex(pr, 'uDye', dye.read)
+    gl.uniform1f(loc(pr, 'uTime'), time)
     draw(pr, null, dye.read)
   }
 

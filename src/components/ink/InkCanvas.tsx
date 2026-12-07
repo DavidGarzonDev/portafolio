@@ -41,7 +41,7 @@ const InkCanvas = ({
   const disperseRef = useRef(disperse)
   disperseRef.current = disperse
   const [gl] = useState(canAnimate)
-  const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
   const image = mobile && mobileSrc ? mobileSrc : src
   const f = mobile ? mobileFocus : focus
@@ -83,7 +83,10 @@ const InkCanvas = ({
         simRes: small ? 96 : 128,
         pressureIters: small ? 14 : 20,
       })
-      if (!fluid) return
+      if (!fluid) {
+        setFailed(true)
+        return
+      }
       const fl = fluid
 
       ro = new ResizeObserver(() => {
@@ -109,7 +112,6 @@ const InkCanvas = ({
 
       let last = performance.now()
       let time = 0
-      let first = true
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame)
         const dt = Math.min((now - last) / 1000, 1 / 30)
@@ -117,10 +119,6 @@ const InkCanvas = ({
         if (!visible || document.hidden) return
         time += dt
         fl.step(dt, time, Math.min(1, Math.max(0, disperseRef.current?.() ?? 0)))
-        if (first) {
-          first = false
-          setReady(true)
-        }
       }
       raf = requestAnimationFrame(frame)
     }
@@ -133,7 +131,6 @@ const InkCanvas = ({
       ro?.disconnect()
       if (onPointer) window.removeEventListener('pointermove', onPointer)
       fluid?.dispose()
-      setReady(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, image, f[0], f[1]])
@@ -144,7 +141,7 @@ const InkCanvas = ({
         src={image}
         alt={alt}
         className="absolute inset-0 h-full w-full object-cover"
-        style={{ objectPosition: `${f[0] * 100}% ${f[1] * 100}%`, opacity: ready ? 0 : 1 }}
+        style={{ objectPosition: `${f[0] * 100}% ${f[1] * 100}%`, opacity: gl && !failed ? 0 : 1 }}
         fetchPriority="high"
         decoding="async"
       />
