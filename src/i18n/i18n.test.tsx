@@ -5,7 +5,7 @@ import { UI } from './ui'
 import { LANGS, type Localized } from './types'
 import { detectLang, STORAGE_KEY } from './detectLang'
 import LanguageProvider from './LanguageProvider'
-import Header from '@/pages/Header'
+import Game from '@/game/Game'
 import { EXPERIENCE, PERSONAL_INFO, PROJECTS_DATA } from '@/constants'
 
 const isLocalized = (v: unknown): v is Localized =>
@@ -51,17 +51,17 @@ describe('idioma', () => {
     render(
       <MemoryRouter>
         <LanguageProvider initial="es">
-          <Header />
+          <Game />
         </LanguageProvider>
       </MemoryRouter>,
     )
-    expect(screen.getAllByText('DESARROLLADOR FULLSTACK').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pulsa Enter').length).toBeGreaterThan(0)
     expect(document.documentElement.lang).toBe('es')
 
     fireEvent.click(screen.getAllByRole('button', { name: UI.switchLanguage.es })[0])
 
-    expect(screen.getAllByText('FULLSTACK DEVELOPER').length).toBeGreaterThan(0)
-    expect(screen.queryByText('DESARROLLADOR FULLSTACK')).toBeNull()
+    expect(screen.getAllByText('Press Enter').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Pulsa Enter')).toBeNull()
     expect(document.documentElement.lang).toBe('en')
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe('en')
   })

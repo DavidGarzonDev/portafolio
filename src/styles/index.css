@@ -2,38 +2,39 @@
 
 @theme {
   --font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
-  --color-paper: #f9f9f9;
-  --color-ink: #0b0b0b;
+  --font-display: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 }
 
-/* ══ Tinta ══════════════════════════════════════════════════════
-   La portada es papel blanco con tinta negra en agua (fotos de Codex). */
-html[data-theme='paper'] body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+/* ══ Juego ══════════════════════════════════════════════════════
+   Grano de película animado y carretera que se funde hacia arriba. */
+body {
+  background: #070707;
+  color: white;
+  overscroll-behavior: none;
 }
-html[data-theme='paper'] body::before {
-  display: none;
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  animation: grain 0.6s steps(3) infinite;
 }
-html[data-theme='paper'] ::selection {
-  background-color: var(--color-ink);
-  color: var(--color-paper);
+@keyframes grain {
+  0% { background-position: 0 0; }
+  33% { background-position: -71px 43px; }
+  66% { background-position: 37px -89px; }
+  100% { background-position: 0 0; }
+}
+@keyframes blink {
+  to { visibility: hidden; }
+}
+.road-mask {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .grain { animation: none; }
 }
 
-/* Enlace subrayado que se dibuja como un trazo */
-.ink-link {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 100% 1px;
-  background-position: 0 100%;
-  background-repeat: no-repeat;
-  padding-bottom: 2px;
-  transition: background-size 0.45s cubic-bezier(0.65, 0, 0.35, 1);
-}
-.ink-link:hover {
-  background-size: 0% 1px;
-  background-position: 100% 100%;
-}
 
 :root {
   font-family: var(--font-family);
@@ -46,24 +47,7 @@ html {
   scroll-behavior: smooth;
 }
 
-body {
-  background: radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.12), transparent 35%),
-    radial-gradient(circle at 85% 0%, rgba(255, 255, 255, 0.08), transparent 30%),
-    #050505;
-  color: white;
-  min-height: 100vh;
-}
 
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: radial-gradient(circle at 30% 70%, rgba(255, 255, 255, 0.1), transparent 40%),
-    radial-gradient(circle at 70% 30%, rgba(255, 255, 255, 0.06), transparent 35%);
-  filter: blur(80px);
-  pointer-events: none;
-  z-index: -1;
-}
 
 section {
   scroll-margin-top: 90px;

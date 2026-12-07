@@ -1,68 +1,21 @@
-import { Suspense, lazy } from 'react'
-import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
-import { AnimatePresence } from 'framer-motion'
-import Header from './pages/Header'
-import Footer from './pages/Footer'
-import Hero from './pages/Hero'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import Game from './game/Game'
 import CustomCursor from './components/CustomCursor'
-import PageTransition from './components/PageTransition'
-import ScrollToTop from './components/ScrollToTop'
-import useLanguage from './i18n/useLanguage'
 import './styles/index.css'
 
-const About = lazy(() => import('./pages/About'))
-
-const LoadingSpinner = () => {
-  const { t } = useLanguage()
-  return (
-  <div className="flex items-center justify-center min-h-screen" role="status" aria-label={t('loading')}>
-    <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-white" />
-  </div>
-  )
-}
-
-const NotFound = () => {
-  const { t } = useLanguage()
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4">
-      <span className="text-6xl font-bold text-white">404</span>
-      <p className="text-zinc-400">{t('notFound')}</p>
-    </div>
-  )
-}
-
-const App = () => {
-  const location = useLocation()
-  const home = location.pathname === '/'
-
-  return (
-    <div className={`min-h-screen flex flex-col isolate ${home ? 'bg-paper' : 'bg-[#0a0a0a]'}`}>
-      <ScrollToTop />
-      <CustomCursor />
-      <Header />
-      <main className="flex-grow">
-        <Suspense fallback={<LoadingSpinner />}>
-          <AnimatePresence mode="wait">
-            <Routes location={location} key={location.pathname}>
-              <Route path="/" element={
-                <PageTransition>
-                  <Hero />
-                </PageTransition>
-              } />
-              <Route path="/about" element={
-                <PageTransition>
-                  <section><About /></section>
-                </PageTransition>
-              } />
-              <Route path="/projects" element={<Navigate to="/" replace />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </AnimatePresence>
-        </Suspense>
-      </main>
-      {!home && <Footer />}
-    </div>
-  )
-}
+/** Todo el sitio es un menú de juego: cada sección tiene su ruta para poder compartirla. */
+const App = () => (
+  <>
+    <CustomCursor />
+    <Routes>
+      {['/', '/proyectos', '/experiencia', '/perfil', '/contacto'].map((p) => (
+        <Route key={p} path={p} element={<Game />} />
+      ))}
+      <Route path="/projects" element={<Navigate to="/proyectos" replace />} />
+      <Route path="/about" element={<Navigate to="/perfil" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </>
+)
 
 export default App

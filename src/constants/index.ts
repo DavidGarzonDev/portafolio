@@ -85,7 +85,7 @@ export const TECH_STACK = [
 ] as const
 
 export const PERSONAL_INFO = {
-  name: 'David Garzón',
+  name: 'David Garzon',
   title: { es: 'Desarrollador Fullstack', en: 'Fullstack Developer' },
   description: {
     es: 'Desarrollador Full Stack. Diseño y construyo plataformas empresariales que operan en producción todos los días, con Python (FastAPI), React, TypeScript y PostgreSQL. Trabajo con Clean Architecture, DDD, POO y principios SOLID, con TDD estricto y un flujo SDD (propuesta, spec, diseño, tareas) apoyado en agentes de IA con Claude Code.',

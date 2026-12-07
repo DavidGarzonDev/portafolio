@@ -3,17 +3,17 @@ import type { Localized } from './types'
 /** Textos de la interfaz. El contenido (proyectos, experiencia) vive en `constants`. */
 export const UI = {
   // SEO
-  seoHomeTitle: { es: 'David Garzón — Desarrollador Fullstack', en: 'David Garzón — Fullstack Developer' },
+  seoHomeTitle: { es: 'David Garzon — Desarrollador Fullstack', en: 'David Garzon — Fullstack Developer' },
   seoHomeDescription: {
     es: 'Desarrollador Fullstack de Colombia. Construyo software completo, de la idea al producto.',
     en: 'Fullstack developer from Colombia. I build complete software, from idea to product.',
   },
-  seoAboutTitle: { es: 'Sobre mí — David Garzón', en: 'About — David Garzón' },
+  seoAboutTitle: { es: 'Sobre mí — David Garzon', en: 'About — David Garzon' },
   seoAboutDescription: {
     es: 'Mi experiencia, educación y stack tecnológico como Desarrollador Fullstack.',
     en: 'My experience, education and tech stack as a Fullstack Developer.',
   },
-  seoProjectsTitle: { es: 'Proyectos — David Garzón', en: 'Projects — David Garzón' },
+  seoProjectsTitle: { es: 'Proyectos — David Garzon', en: 'Projects — David Garzon' },
   seoProjectsDescription: {
     es: 'Proyectos reales en producción: Conectate OSS, el sitio web de Conéctate, Gessat y el menú web de Pizzatelo.',
     en: 'Real projects in production: Conectate OSS, the Conéctate website, Gessat and the Pizzatelo web menu.',
@@ -22,7 +22,7 @@ export const UI = {
   // Encabezado y pie
   navLabel: { es: 'Navegación principal', en: 'Main navigation' },
   mobileNavLabel: { es: 'Menú de navegación móvil', en: 'Mobile navigation menu' },
-  homeLabel: { es: 'David Garzón — Inicio', en: 'David Garzón — Home' },
+  homeLabel: { es: 'David Garzon — Inicio', en: 'David Garzon — Home' },
   openMenu: { es: 'Abrir menú', en: 'Open menu' },
   closeMenu: { es: 'Cerrar menú', en: 'Close menu' },
   switchLanguage: { es: 'Cambiar idioma a inglés', en: 'Switch language to Spanish' },
@@ -32,6 +32,28 @@ export const UI = {
 
   // Portada
   available: { es: 'Disponible para proyectos', en: 'Available for projects' },
+  pressStart: { es: 'Pulsa Enter', en: 'Press Enter' },
+  tapStart: { es: 'Toca para empezar', en: 'Tap to start' },
+  scrollOrEnter: { es: 'Enter, clic o rueda para empezar', en: 'Enter, click or scroll to start' },
+  mainMenu: { es: 'Menú', en: 'Menu' },
+  menuProjects: { es: 'Proyectos', en: 'Projects' },
+  menuExperience: { es: 'Experiencia', en: 'Experience' },
+  menuProfile: { es: 'Perfil', en: 'Profile' },
+  roleShort: { es: 'Full stack developer', en: 'Full stack developer' },
+  selectProject: { es: 'Elige un proyecto', en: 'Choose a project' },
+  careerLog: { es: 'Trayectoria', en: 'Career' },
+  playerCard: { es: 'Ficha del jugador', en: 'Player card' },
+  loadout: { es: 'Equipamiento', en: 'Loadout' },
+  previewProjects: { es: '04 proyectos reales · en producción', en: '04 real projects · in production' },
+  contactIntro: {
+    es: 'Si tienes un proyecto o una idea, hablemos: elige cómo escribirme.',
+    en: "If you have a project or an idea, let's talk: choose how to reach me.",
+  },
+  hintNavigate: { es: 'Navegar', en: 'Navigate' },
+  hintSelect: { es: 'Elegir', en: 'Select' },
+  back: { es: 'Atrás', en: 'Back' },
+  music: { es: 'Música', en: 'Music' },
+  unbreakable: { es: 'Inquebrantable', en: 'Unbreakable' },
   inkHeadline: { es: 'No me rindo.', en: "I don't give up." },
   menuHome: { es: 'Inicio', en: 'Home' },
   menuContact: { es: 'Contacto', en: 'Contact' },
