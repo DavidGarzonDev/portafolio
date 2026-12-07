@@ -1,12 +1,59 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import useLanguage from '@/i18n/useLanguage'
 import { PLAYLIST, radio, trackThumb, trackUrl, type RadioState } from './radio'
 import { sfx } from './sfx'
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const clock = (s: number) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`
-const SPRING = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
+// Resorte con un leve rebote, como la isla del teléfono
+const SPRING = { type: 'spring', stiffness: 360, damping: 26, mass: 0.9 } as const
+
+/** Color dominante de la portada (para el ecualizador, el avance y el brillo). */
+const useAccent = (index: number) => {
+  const [rgb, setRgb] = useState('255,255,255')
+  useEffect(() => {
+    let alive = true
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = c.height = 24
+        const g = c.getContext('2d', { willReadFrequently: true })
+        if (!g) return
+        g.drawImage(img, 0, 0, 24, 24)
+        const d = g.getImageData(0, 0, 24, 24).data
+        let best = [255, 255, 255]
+        let score = -1
+        for (let i = 0; i < d.length; i += 4) {
+          const [r, gg, b] = [d[i], d[i + 1], d[i + 2]]
+          const max = Math.max(r, gg, b)
+          const min = Math.min(r, gg, b)
+          const sat = max ? (max - min) / max : 0
+          const sc = sat * (max / 255) * (max > 60 ? 1 : 0.2)
+          if (sc > score) {
+            score = sc
+            best = [r, gg, b]
+          }
+        }
+        // Sin color en la portada: blanco. Con color: se aclara para que se lea sobre negro
+        if (score < 0.18) best = [255, 255, 255]
+        else {
+          const m = Math.max(...best)
+          best = best.map((v) => Math.round(Math.min(255, (v / m) * 235 + 20)))
+        }
+        if (alive) setRgb(best.join(','))
+      } catch {
+        /* portada sin permiso de lectura: se queda en blanco */
+      }
+    }
+    img.src = trackThumb(index)
+    return () => {
+      alive = false
+    }
+  }, [index])
+  return rgb
+}
 
 const useRadio = () => {
   const [s, setS] = useState<RadioState>(radio.state)
@@ -32,7 +79,7 @@ const useWide = () => {
 const Eq = ({ on, className = '' }: { on: boolean; className?: string }) => (
   <span className={`eq flex h-3.5 items-end gap-[2.5px] ${on ? '' : 'paused'} ${className}`} aria-hidden="true">
     {[0, 1, 2, 3].map((i) => (
-      <span key={i} className="h-full w-[2.5px] rounded-full bg-white" />
+      <span key={i} className="h-full w-[2.5px] rounded-full bg-[rgb(var(--accent))]" />
     ))}
   </span>
 )
@@ -43,7 +90,7 @@ const Art = ({ index, className }: { index: number; className: string }) => (
     src={trackThumb(index)}
     alt=""
     onError={(e) => e.currentTarget.removeAttribute('src')}
-    className={`shrink-0 bg-white/10 object-cover grayscale ${className}`}
+    className={`shrink-0 bg-white/10 object-cover ${className}`}
     draggable={false}
   />
 )
@@ -60,24 +107,22 @@ const Svg = ({ d, className = 'h-5 w-5' }: { d: keyof typeof Icon; className?: s
   </svg>
 )
 
-type Mode = 'compact' | 'notify' | 'expanded'
-
 /**
- * Isla dinámica con "Mi playlist": una píldora negra arriba al centro que muestra
- * la canción, se abre en una tarjeta con el reproductor de YouTube, los controles
- * y la lista, y avisa brevemente cuando cambia la canción.
+ * Isla dinámica con "Mi playlist", como la del teléfono: una píldora negra arriba
+ * al centro. Al tocarla (o al cambiar de canción) se estira un poco para mostrar la
+ * canción y los controles, y vuelve sola a píldora. No se abre como ventana.
  */
 const Island = ({ visible }: { visible: boolean }) => {
   const { t } = useLanguage()
   const s = useRadio()
   const { wide, vw } = useWide()
-  const [mode, setMode] = useState<Mode>('compact')
-  const [panelH, setPanelH] = useState(560)
+  const [open, setOpen] = useState(false)
+  const [hold, setHold] = useState(false)
   const [time, setTime] = useState({ at: 0, total: 0 })
   const root = useRef<HTMLDivElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
   const mount = useRef<HTMLDivElement>(null)
   const notified = useRef(-1)
+  const accent = useAccent(s.index)
 
   const playing = s.status === 'playing'
   const info = s.titles[s.index]
@@ -90,48 +135,44 @@ const Island = ({ visible }: { visible: boolean }) => {
     if (mount.current) radio.mount(mount.current)
   }, [])
 
-  // Aviso al empezar a sonar o al cambiar de canción
+  // Se estira sola al empezar a sonar o al cambiar de canción
   useEffect(() => {
     if (!playing || notified.current === s.index) return
     notified.current = s.index
-    setMode((m) => (m === 'expanded' ? m : 'notify'))
+    setOpen(true)
   }, [playing, s.index])
+
+  // Y vuelve a píldora si nadie la está usando
   useEffect(() => {
-    if (mode !== 'notify') return
-    const id = window.setTimeout(() => setMode('compact'), 3600)
+    if (!open || hold) return
+    const id = window.setTimeout(() => setOpen(false), 3800)
     return () => window.clearTimeout(id)
-  }, [mode, s.index])
+  }, [open, hold, s.index, s.status])
 
-  // Alto real de la tarjeta abierta
-  useLayoutEffect(() => {
-    const el = panel.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setPanelH(el.offsetHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  // Avance de la canción mientras la tarjeta está abierta
+  // Avance de la canción mientras está estirada
   useEffect(() => {
-    if (mode !== 'expanded') return
+    if (!open) return
     const tick = () => setTime(radio.time())
     tick()
     const id = window.setInterval(tick, 500)
     return () => window.clearInterval(id)
-  }, [mode, s.index])
+  }, [open, s.index])
 
-  // Cerrar con Esc (antes que el "volver" del juego) o tocando fuera
+  // Tocar fuera o Esc la recogen
   useEffect(() => {
-    if (mode !== 'expanded') return
+    if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || !hold) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      sfx.back()
-      setMode('compact')
+      setHold(false)
+      setOpen(false)
     }
     const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setMode('compact')
+      if (!root.current?.contains(e.target as Node)) {
+        setHold(false)
+        setOpen(false)
+      }
     }
     window.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onDown)
@@ -139,211 +180,132 @@ const Island = ({ visible }: { visible: boolean }) => {
       window.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', onDown)
     }
-  }, [mode])
+  }, [open, hold])
 
-  const open = mode === 'expanded'
-  const full = Math.min(400, vw - 24)
-  const size =
-    mode === 'expanded'
-      ? { width: full, height: panelH, borderRadius: 30 }
-      : mode === 'notify'
-        ? { width: Math.min(380, vw - 24), height: 72, borderRadius: 30 }
-        : { width: wide ? (playing ? 320 : 196) : 140, height: wide ? 40 : 36, borderRadius: 20 }
+  const size = open
+    ? { width: Math.min(wide ? 420 : 400, vw - 24), height: 84, borderRadius: 32 }
+    : { width: wide ? (playing ? 320 : 196) : 140, height: wide ? 40 : 36, borderRadius: 20 }
 
   const expand = () => {
-    sfx.confirm()
-    setMode('expanded')
+    sfx.move()
+    setOpen(true)
+    setHold(true)
   }
+  const ctrl = 'flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition hover:bg-white/10 hover:text-white active:scale-90'
 
   return (
-    <motion.div
-      role="region"
-      aria-label={t('playlist')}
-      className="pointer-events-none fixed inset-x-0 top-[18px] z-[75] flex justify-center sm:top-4"
-      initial={false}
-      animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : -12 }}
-      transition={{ duration: 0.4 }}
-      inert={!visible}
-    >
+    <>
+      {/* Reproductor de YouTube: va fuera de la isla, sin mostrarse */}
+      <div aria-hidden="true" className="pointer-events-none fixed left-0 top-0 -z-10 h-[200px] w-[356px] opacity-0">
+        <div ref={mount} className="h-full w-full" />
+      </div>
+
       <motion.div
-        ref={root}
-        className="pointer-events-auto relative overflow-hidden bg-black text-white shadow-[0_10px_40px_rgba(0,0,0,0.6),inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+        role="region"
+        aria-label={t('playlist')}
+        className="pointer-events-none fixed inset-x-0 top-[18px] z-[75] flex justify-center sm:top-4"
         initial={false}
-        animate={size}
-        transition={SPRING}
+        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : -12 }}
+        transition={{ duration: 0.4 }}
+        inert={!visible}
       >
-        {/* Píldora */}
-        <AnimatePresence initial={false}>
-          {mode === 'compact' && (
-            <motion.button
-              key="compact"
-              type="button"
-              onClick={expand}
-              aria-label={`${t('openPlayer')}: ${t('playlist')}`}
-              aria-expanded={false}
-              className="absolute inset-0 flex items-center gap-2 pl-[7px] pr-3 sm:gap-2.5 sm:pl-2 sm:pr-3.5"
-              initial={{ opacity: 0, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.08, duration: 0.25 } }}
-              exit={{ opacity: 0, filter: 'blur(6px)', transition: { duration: 0.12 } }}
-            >
-              <Art index={s.index} className={`${wide ? 'h-6 w-6' : 'h-[22px] w-[22px]'} rounded-[7px]`} />
-              <span className="min-w-0 flex-1 truncate text-left font-mono text-[9px] uppercase tracking-[0.06em] sm:text-[10px] sm:tracking-[0.16em]">
-                {wide && playing ? (
-                  <>
-                    <span className="block text-[8.5px] leading-none text-white/45">{t('playlist')}</span>
-                    <span className="mt-[3px] block truncate font-sans text-[12px] normal-case leading-none tracking-normal">{title}</span>
-                  </>
-                ) : (
-                  t('playlist')
-                )}
-              </span>
-              {playing ? <Eq on /> : <Svg d="play" className="h-3.5 w-3.5 text-white/80" />}
-            </motion.button>
-          )}
-        </AnimatePresence>
-
-        {/* Aviso de canción */}
-        <AnimatePresence initial={false}>
-          {mode === 'notify' && (
-            <motion.button
-              key="notify"
-              type="button"
-              onClick={expand}
-              aria-label={`${t('openPlayer')}: ${title}`}
-              className="absolute inset-0 flex items-center gap-3 px-3.5 text-left"
-              initial={{ opacity: 0, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.12, duration: 0.3 } }}
-              exit={{ opacity: 0, filter: 'blur(6px)', transition: { duration: 0.12 } }}
-            >
-              <Art index={s.index} className="h-11 w-11 rounded-[12px]" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-mono text-[9px] uppercase tracking-[0.18em] text-white/50">
-                  {t('playlist')} · {counter}
-                </span>
-                <span className="mt-0.5 block truncate text-[14px] font-semibold leading-tight">{title}</span>
-                <span className="block truncate text-[11.5px] text-white/55">{artist}</span>
-              </span>
-              <Eq on={playing} />
-            </motion.button>
-          )}
-        </AnimatePresence>
-
-        {/* Tarjeta abierta: siempre montada (el reproductor no se puede mover), solo se recorta */}
         <motion.div
-          ref={panel}
-          className="absolute left-0 top-0 p-3.5"
-          style={{ width: full }}
+          ref={root}
+          className="pointer-events-auto relative isolate overflow-hidden bg-black text-white"
+          style={{ '--accent': accent } as React.CSSProperties}
+          onMouseEnter={() => open && setHold(true)}
+          onMouseLeave={() => setHold(false)}
           initial={false}
-          animate={{ opacity: open ? 1 : 0, filter: open ? 'blur(0px)' : 'blur(8px)' }}
-          transition={{ duration: open ? 0.3 : 0.12, delay: open ? 0.1 : 0 }}
-          inert={!open}
-          aria-hidden={!open}
+          animate={{
+            ...size,
+            boxShadow: playing
+              ? `inset 0 0 0 1px rgba(255,255,255,0.09), 0 10px 40px rgba(0,0,0,0.6), 0 0 ${open ? 44 : 26}px -6px rgba(${accent},0.5)`
+              : 'inset 0 0 0 1px rgba(255,255,255,0.09), 0 10px 40px rgba(0,0,0,0.6), 0 0 0px 0px rgba(0,0,0,0)',
+          }}
+          whileHover={open ? undefined : { scale: 1.04 }}
+          whileTap={open ? undefined : { scale: 0.97 }}
+          transition={SPRING}
         >
-          <div className="mb-3 flex items-center justify-between px-1.5 pt-0.5 font-mono text-[10px] uppercase tracking-[0.18em]">
-            <span className="flex items-center gap-2.5">
-              <Eq on={playing} className="h-3" />
-              {t('playlist')}
-            </span>
-            <span className="flex items-center gap-4">
-              <span className="tabular-nums text-white/50">{counter}</span>
-              <button
+          <AnimatePresence initial={false} mode="popLayout">
+            {!open ? (
+              <motion.button
+                key="pill"
                 type="button"
-                onClick={() => (sfx.back(), setMode('compact'))}
-                aria-label={t('closePlayer')}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+                onClick={expand}
+                aria-label={`${t('playlist')}: ${playing ? title : t('play')}`}
+                aria-expanded={false}
+                className="absolute inset-0 flex items-center gap-2 pl-[7px] pr-3 sm:gap-2.5 sm:pl-2 sm:pr-3.5"
+                initial={{ opacity: 0, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.1, duration: 0.25 } }}
+                exit={{ opacity: 0, filter: 'blur(6px)', transition: { duration: 0.1 } }}
               >
-                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
-                  <path d="M6 15l6-6 6 6" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-                </svg>
-              </button>
-            </span>
-          </div>
-
-          <div className="relative aspect-video min-h-[200px] w-full overflow-hidden rounded-[18px] bg-[#111]">
-            <div ref={mount} className="absolute inset-0" />
-            {s.status === 'error' && (
-              <a
-                href={trackUrl(s.index)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#111] font-mono text-[10.5px] uppercase tracking-[0.16em]"
+                <Art index={s.index} className={`${wide ? 'h-6 w-6' : 'h-[22px] w-[22px]'} rounded-[7px]`} />
+                <span className="min-w-0 flex-1 truncate text-left font-mono text-[9px] uppercase tracking-[0.06em] sm:text-[10px] sm:tracking-[0.16em]">
+                  {wide && playing ? (
+                    <>
+                      <span className="block text-[8.5px] leading-none text-white/45">{t('playlist')}</span>
+                      <span className="mt-[3px] block truncate font-sans text-[12px] normal-case leading-none tracking-normal">{title}</span>
+                    </>
+                  ) : (
+                    t('playlist')
+                  )}
+                </span>
+                {playing ? <Eq on /> : <Svg d="play" className="h-3.5 w-3.5 text-white/80" />}
+              </motion.button>
+            ) : (
+              <motion.div
+                key="open"
+                className="absolute inset-0 flex items-center gap-3 pl-3.5 pr-2.5"
+                initial={{ opacity: 0, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, filter: 'blur(0px)', transition: { delay: 0.12, duration: 0.28 } }}
+                exit={{ opacity: 0, filter: 'blur(6px)', transition: { duration: 0.1 } }}
               >
-                <span className="text-white/50">{t('radioError')}</span>
-                <span className="underline">{t('openOnYoutube')} ↗</span>
-              </a>
-            )}
-          </div>
-
-          <div className="mt-4 px-1.5">
-            <p className="truncate text-[17px] font-semibold leading-tight">{title}</p>
-            <p className="mt-0.5 truncate text-[13px] text-white/55">{artist}</p>
-          </div>
-
-          <div className="mt-4 px-1.5">
-            <button
-              type="button"
-              aria-label={t('seek')}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                radio.seek((e.clientX - r.left) / r.width)
-              }}
-              className="group block w-full py-1.5"
-            >
-              <span className="block h-1 overflow-hidden rounded-full bg-white/15 transition-[height] group-hover:h-1.5">
-                <span className="block h-full rounded-full bg-white" style={{ width: `${time.total ? (time.at / time.total) * 100 : 0}%` }} />
-              </span>
-            </button>
-            <p className="flex justify-between font-mono text-[10px] tabular-nums text-white/45">
-              <span>{clock(time.at)}</span>
-              <span>{time.total ? `-${clock(time.total - time.at)}` : '--:--'}</span>
-            </p>
-          </div>
-
-          <div className="mt-2 flex items-center justify-center gap-9">
-            <button type="button" onClick={() => (sfx.move(), radio.prev())} aria-label={t('previous')} className="text-white/85 transition-transform hover:text-white active:scale-90">
-              <Svg d="prev" className="h-7 w-7" />
-            </button>
-            <button
-              type="button"
-              onClick={() => radio.toggle()}
-              aria-label={playing ? t('pause') : t('play')}
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-black transition-transform active:scale-90"
-            >
-              <Svg d={playing ? 'pause' : 'play'} className="h-7 w-7" />
-            </button>
-            <button type="button" onClick={() => (sfx.move(), radio.next())} aria-label={t('next')} className="text-white/85 transition-transform hover:text-white active:scale-90">
-              <Svg d="next" className="h-7 w-7" />
-            </button>
-          </div>
-
-          <ol data-scroll className="mt-4 max-h-[min(188px,calc(100dvh-520px))] min-h-[76px] overflow-y-auto overscroll-contain border-t border-white/10 pt-2">
-            {PLAYLIST.map((_, i) => {
-              const it = s.titles[i]
-              const on = i === s.index
-              return (
-                <li key={i}>
+                <Art index={s.index} className="h-[52px] w-[52px] rounded-[14px]" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 whitespace-nowrap font-mono text-[9px] uppercase tracking-[0.1em] text-white/50 sm:tracking-[0.16em]">
+                    <Eq on={playing} className="h-2.5" />
+                    {t('playlist')} · {counter}
+                  </p>
+                  {s.status === 'error' ? (
+                    <a href={trackUrl(s.index)} target="_blank" rel="noopener noreferrer" className="mt-1 block truncate text-[12px] underline">
+                      {t('radioError')} · {t('openOnYoutube')} ↗
+                    </a>
+                  ) : (
+                    <>
+                      <p className="mt-1 truncate text-[14px] font-semibold leading-tight">{title}</p>
+                      <p className="truncate text-[11.5px] leading-tight text-white/55">{artist}</p>
+                    </>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center">
+                  <button type="button" onClick={() => (sfx.move(), radio.prev())} aria-label={t('previous')} className={ctrl}>
+                    <Svg d="prev" className="h-[18px] w-[18px]" />
+                  </button>
                   <button
                     type="button"
-                    onClick={() => (sfx.confirm(), radio.playAt(i))}
-                    aria-current={on || undefined}
-                    className={`flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors ${on ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]'}`}
+                    onClick={() => radio.toggle()}
+                    aria-label={playing ? t('pause') : t('play')}
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black transition active:scale-90"
                   >
-                    <Art index={i} className="h-8 w-8 rounded-[8px]" />
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-[13px] leading-tight ${on ? 'font-semibold text-white' : 'text-white/75'}`}>
-                        {it?.title ?? `${t('track')} ${pad(i + 1)}`}
-                      </span>
-                      <span className="block truncate text-[11px] text-white/40">{it?.artist || 'YouTube'}</span>
-                    </span>
-                    {on ? <Eq on={playing} className="h-3" /> : <span className="font-mono text-[10px] tabular-nums text-white/35">{pad(i + 1)}</span>}
+                    <Svg d={playing ? 'pause' : 'play'} className="h-5 w-5" />
                   </button>
-                </li>
-              )
-            })}
-          </ol>
+                  <button type="button" onClick={() => (sfx.move(), radio.next())} aria-label={t('next')} className={ctrl}>
+                    <Svg d="next" className="h-[18px] w-[18px]" />
+                  </button>
+                </div>
+                {/* Avance: una línea fina en el borde de abajo */}
+                <span className="absolute bottom-[8px] left-[78px] right-5 h-[2px] overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                  <span
+                    className="block h-full rounded-full bg-[rgb(var(--accent))] transition-[width] duration-500 ease-linear"
+                    style={{ width: `${time.total ? (time.at / time.total) * 100 : 0}%` }}
+                  />
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
       </motion.div>
-    </motion.div>
+    </>
   )
 }
 

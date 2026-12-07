@@ -6,8 +6,8 @@
  */
 
 export const PLAYLIST = [
+  'lE1XS2aiQKY', // ELECTROSOULS: la que abre
   'PziMQniUVk0',
-  'lE1XS2aiQKY',
   'u1t22blUCnU',
   'Kv1-RgOE79E',
   'BOA35nEa8YA',
