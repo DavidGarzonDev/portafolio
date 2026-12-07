@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { EXPERIENCE, PERSONAL_INFO, SOCIAL_LINKS } from '@/constants'
@@ -6,7 +6,8 @@ import useLanguage from '@/i18n/useLanguage'
 import useSEO from '@/hooks/useSEO'
 import { LANGS } from '@/i18n/types'
 import { sfx } from './sfx'
-import { radio, RADIO_URL, type RadioState } from './radio'
+import { radio } from './radio'
+import Island from './Island'
 import { Label, Option, Scramble, useGameKeys } from './ui'
 import { ContactScreen, ExperienceScreen, Framed, PROFILE_PHOTO, PROJECTS, ProfileScreen, ProjectsScreen } from './screens'
 import Road from '@/assets/game/road.webp'
@@ -71,12 +72,6 @@ const useFitWord = (word: string, desktop: boolean) => {
     }
   }, [word, desktop])
   return size
-}
-
-const useRadioState = () => {
-  const [s, setS] = useState<RadioState>(radio.state)
-  useEffect(() => radio.subscribe(setS), [])
-  return s
 }
 
 /* ── Carga ──────────────────────────────────────────────────────── */
@@ -264,55 +259,6 @@ const MenuScreen = ({
   )
 }
 
-/* ── Radio ──────────────────────────────────────────────────────── */
-
-const RadioDock = ({ open, onHide }: { open: boolean; onHide: () => void }) => {
-  const { t } = useLanguage()
-  const mount = useRef<HTMLDivElement>(null)
-  const state = useRadioState()
-  useEffect(() => {
-    if (mount.current) radio.mount(mount.current)
-  }, [])
-  const playing = state === 'playing'
-  return (
-    <motion.aside
-      aria-label={t('radio')}
-      initial={false}
-      animate={open ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
-      transition={{ duration: 0.4, ease: EASE }}
-      className={`fixed bottom-[84px] left-4 right-4 z-[65] mx-auto w-auto max-w-[356px] border border-white/15 bg-black/85 backdrop-blur-md lg:bottom-[96px] lg:left-[5.5vw] lg:right-auto lg:mx-0 lg:w-[356px] ${
-        open ? '' : 'pointer-events-none invisible'
-      }`}
-    >
-      <div className="flex items-center justify-between gap-3 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em]">
-        <span className="flex items-center gap-2">
-          <span className={`h-1.5 w-1.5 rounded-full ${playing ? 'animate-pulse bg-white' : 'bg-white/30'}`} />
-          {t('radio')} · {state === 'error' ? t('radioError') : playing ? t('nowPlaying') : t('radioPaused')}
-        </span>
-        <span className="flex items-center gap-3">
-          {state !== 'error' && (
-            <button type="button" onClick={() => (playing ? radio.pause() : radio.play())} className="text-white/70 hover:text-white">
-              {playing ? t('pause') : t('play')}
-            </button>
-          )}
-          <button type="button" onClick={onHide} className="text-white/70 hover:text-white" aria-label={t('hide')}>
-            ✕
-          </button>
-        </span>
-      </div>
-      {/* El reproductor se ve completo mientras suena (reglas de YouTube) */}
-      <div className="relative aspect-video min-h-[200px] w-full bg-black">
-        <div ref={mount} className="absolute inset-0" />
-        {state === 'error' && (
-          <a href={RADIO_URL} target="_blank" rel="noopener noreferrer" className="absolute inset-0 flex items-center justify-center bg-black font-mono text-[11px] uppercase tracking-[0.16em] underline">
-            {t('openOnYoutube')} ↗
-          </a>
-        )}
-      </div>
-    </motion.aside>
-  )
-}
-
 /* ── Juego ──────────────────────────────────────────────────────── */
 
 const Game = () => {
@@ -335,8 +281,6 @@ const Game = () => {
   const [projectIndex, setProjectIndex] = useState(0)
   const [expIndex, setExpIndex] = useState(0)
   const [sfxOn, setSfxOn] = useState(true)
-  const [radioOpen, setRadioOpen] = useState(false)
-  const radioState = useRadioState()
 
   const labels: Record<Screen, string> = {
     title: 'GARZON',
@@ -363,24 +307,15 @@ const Game = () => {
     setBooted(true)
   }, [])
 
-  const openRadio = useCallback(() => {
-    setRadioOpen(true)
-    radio.play()
-  }, [])
-  const hideRadio = useCallback(() => {
-    radio.pause()
-    setRadioOpen(false)
-  }, [])
-
   const start = useCallback(
     (withSound: boolean) => {
       setSfxOn(withSound)
       sfx.setEnabled(withSound)
       sfx.start()
-      if (withSound) openRadio()
+      if (withSound) radio.play()
       setStarted(true)
     },
-    [openRadio]
+    []
   )
   const pick = useCallback(
     (s: Section) => {
@@ -407,11 +342,8 @@ const Game = () => {
             ? `${pad(expIndex + 1)} / ${pad(EXPERIENCE.length)}`
             : `${pad(MENU.indexOf(screen) + 1)} / ${pad(MENU.length)}`
 
-  // Espacio que deja libre la radio: abajo de la lista en computador, abajo del contenido en el teléfono
-  const space = radioOpen && screen !== 'title' ? { '--rail-pad': '300px', '--radio-pad': desktop ? '0px' : '260px' } : {}
-
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#070707] text-white" style={space as React.CSSProperties}>
+    <div className="fixed inset-0 overflow-hidden bg-[#070707] text-white">
       {/* Carretera de noche (Codex) */}
       <motion.img
         src={desktop ? Road : RoadMobile}
@@ -455,33 +387,21 @@ const Game = () => {
         <button
           type="button"
           onClick={() => (inner ? toMenu() : toTitle())}
-          className="text-left font-mono text-[11px] uppercase leading-[1.55] tracking-[0.16em] lg:text-[12px]"
+          className="text-left font-mono text-[10px] uppercase leading-[1.55] tracking-[0.1em] sm:text-[11px] sm:tracking-[0.16em] lg:text-[12px]"
           aria-label={t('homeLabel')}
         >
           {PERSONAL_INFO.name}
-          <br />
-          <span className="text-white/55">{t('roleShort')}</span>
+          <br className="hidden sm:block" />
+          <span className="hidden text-white/55 sm:inline">{t('roleShort')}</span>
         </button>
-        <div className="flex items-center gap-5 font-mono text-[10px] uppercase tracking-[0.16em] lg:gap-7 lg:text-[11px]">
-          <button type="button" onClick={() => (radioOpen ? hideRadio() : openRadio())} aria-pressed={radioOpen} aria-label={t('radio')} className="flex items-center gap-2">
-            <span className="flex h-2.5 items-end gap-[2px]" aria-hidden="true">
-              {[0.5, 1, 0.7, 0.9].map((h, i) => (
-                <span
-                  key={i}
-                  className={`w-[2px] bg-current ${radioState === 'playing' ? 'animate-pulse' : ''}`}
-                  style={{ height: radioState === 'playing' ? `${h * 100}%` : '30%', animationDelay: `${i * 120}ms` }}
-                />
-              ))}
-            </span>
-            <span className="hidden sm:inline">{t('radio')}</span>
-          </button>
+        <div className="flex items-center gap-4 font-mono text-[10px] sm:gap-5 uppercase tracking-[0.16em] lg:gap-7 lg:text-[11px]">
           <button type="button" onClick={() => setSfxOn((v) => !v)} aria-pressed={sfxOn} className={sfxOn ? '' : 'text-white/35 line-through'}>
             SFX
           </button>
           <button type="button" onClick={toggleLang} aria-label={t('switchLanguage')} className="flex gap-1.5">
             {LANGS.map((l, i) => (
-              <span key={l} className={l === lang ? 'text-white' : 'text-white/35'}>
-                {i > 0 && <span className="mr-1.5 text-white/35">/</span>}
+              <span key={l} className={l === lang ? 'text-white' : 'hidden text-white/35 sm:inline'}>
+                {i > 0 && <span className="mr-1.5 hidden text-white/35 sm:inline">/</span>}
                 {l}
               </span>
             ))}
@@ -529,7 +449,7 @@ const Game = () => {
         </AnimatePresence>
       </main>
 
-      <RadioDock open={radioOpen && screen !== 'title'} onHide={hideRadio} />
+      <Island visible={booted} />
 
       {/* Barra inferior */}
       <footer className="absolute inset-x-0 bottom-0 z-50 flex h-[72px] items-center justify-between gap-4 px-[6vw] font-mono text-[11px] uppercase tracking-[0.16em] lg:px-[5.5vw] lg:text-[12px]">
