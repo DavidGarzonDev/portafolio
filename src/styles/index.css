@@ -31,22 +31,18 @@ body {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
 }
-/* Barras del ecualizador de la isla */
+/* Barras del ecualizador de la isla: su altura llega en --b0..--b3, al ritmo de la canción */
 .eq > span {
   transform-origin: bottom;
-  animation: eq 0.9s ease-in-out infinite alternate;
+  transform: scaleY(0.22);
+  will-change: transform;
 }
-.eq > span:nth-child(2) { animation-duration: 0.7s; animation-delay: -0.3s; }
-.eq > span:nth-child(3) { animation-duration: 1.1s; animation-delay: -0.6s; }
-.eq > span:nth-child(4) { animation-duration: 0.8s; animation-delay: -0.15s; }
-.eq.paused > span { animation-play-state: paused; transform: scaleY(0.25); }
-@keyframes eq {
-  from { transform: scaleY(0.25); }
-  to { transform: scaleY(1); }
-}
+.eq > span:nth-child(1) { transform: scaleY(var(--b0, 0.22)); }
+.eq > span:nth-child(2) { transform: scaleY(var(--b1, 0.22)); }
+.eq > span:nth-child(3) { transform: scaleY(var(--b2, 0.22)); }
+.eq > span:nth-child(4) { transform: scaleY(var(--b3, 0.22)); }
 @media (prefers-reduced-motion: reduce) {
   .grain { animation: none; }
-  .eq > span { animation: none; transform: scaleY(0.6); }
 }
 
 

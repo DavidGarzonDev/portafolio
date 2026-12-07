@@ -16,6 +16,15 @@ export const PLAYLIST = [
   'unVVxdz2vL4',
 ] as const
 
+/**
+ * Tempo de cada canción (pulsos por minuto). YouTube no deja leer el audio, así que
+ * las barras de la isla laten a este tempo, amarradas al tiempo del reproductor.
+ * El phonk suele ir entre 125 y 140; si se conoce el tempo exacto de una canción,
+ * va aquí por su posición en la lista.
+ */
+export const BPM: Partial<Record<number, number>> = {}
+export const DEFAULT_BPM = 130
+
 export const trackUrl = (i: number) => `https://www.youtube.com/watch?v=${PLAYLIST[i]}`
 export const trackThumb = (i: number) => `https://i.ytimg.com/vi/${PLAYLIST[i]}/mqdefault.jpg`
 
@@ -194,6 +203,8 @@ export const radio = {
     if (ready && (player?.getCurrentTime() ?? 0) > 4) return player?.seekTo(0, true)
     radio.playAt(state.index - 1)
   },
+  /** Tiempo actual de la canción, sin esperar a nada (0 si no hay reproductor). */
+  now: () => (ready && player ? player.getCurrentTime() || 0 : 0),
   time: () => (ready && player ? { at: player.getCurrentTime() || 0, total: player.getDuration() || 0 } : { at: 0, total: 0 }),
   seek: (ratio: number) => {
     if (!ready || !player) return

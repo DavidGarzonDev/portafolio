@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import useLanguage from '@/i18n/useLanguage'
-import { PLAYLIST, radio, trackThumb, trackUrl, type RadioState } from './radio'
+import { BPM, DEFAULT_BPM, PLAYLIST, radio, trackThumb, trackUrl, type RadioState } from './radio'
 import { sfx } from './sfx'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -76,8 +76,68 @@ const useWide = () => {
   return { wide: w, vw }
 }
 
-const Eq = ({ on, className = '' }: { on: boolean; className?: string }) => (
-  <span className={`eq flex h-3.5 items-end gap-[2.5px] ${on ? '' : 'paused'} ${className}`} aria-hidden="true">
+/**
+ * Mueve las barras al ritmo de la canción: bombo en cada pulso, caja en el 2 y el 4,
+ * platillos en las corcheas. El reloj se amarra al tiempo del reproductor (se detiene
+ * en pausa y sigue si se adelanta la canción) y escribe --b0..--b3 sin volver a pintar React.
+ */
+const useBeat = (el: React.RefObject<HTMLElement | null>, playing: boolean, index: number) => {
+  useEffect(() => {
+    const node = el.current
+    if (!node) return
+    const rest = () => [0, 1, 2, 3].forEach((i) => node.style.setProperty(`--b${i}`, '0.22'))
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (!playing || still) {
+      rest()
+      if (playing && still) [0, 1, 2, 3].forEach((i) => node.style.setProperty(`--b${i}`, String([0.7, 0.5, 0.85, 0.6][i])))
+      return
+    }
+    const bpm = BPM[index] ?? DEFAULT_BPM
+    let base = { at: radio.now(), wall: performance.now() }
+    let lastSync = 0
+    const level = [0.22, 0.22, 0.22, 0.22]
+    let raf = 0
+    const frame = (now: number) => {
+      // Reloj propio entre lecturas del reproductor; se corrige si se desvía
+      let at = base.at + (now - base.wall) / 1000
+      if (now - lastSync > 400) {
+        lastSync = now
+        const real = radio.now()
+        if (Math.abs(real - at) > 0.12) {
+          base = { at: real, wall: now }
+          at = real
+        }
+      }
+      const beats = (at * bpm) / 60
+      const p = beats % 1
+      const beat = Math.floor(beats)
+      const kick = Math.exp(-p * 6)
+      const snare = beat % 2 === 1 ? Math.exp(-p * 5) : 0
+      const hat = Math.exp(-((beats * 2) % 1) * 9)
+      const wobble = 0.5 + 0.5 * Math.sin(at * 3.1 + index)
+      const target = [
+        0.2 + 0.8 * kick,
+        0.2 + 0.55 * snare + 0.25 * hat * wobble,
+        0.18 + 0.62 * hat,
+        0.2 + 0.5 * kick + 0.3 * snare,
+      ]
+      // Sube de golpe y cae suave, como un vúmetro
+      for (let i = 0; i < 4; i++) {
+        level[i] = target[i] > level[i] ? target[i] : level[i] + (target[i] - level[i]) * 0.18
+        node.style.setProperty(`--b${i}`, level[i].toFixed(3))
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(raf)
+      rest()
+    }
+  }, [el, playing, index])
+}
+
+const Eq = ({ className = '' }: { on?: boolean; className?: string }) => (
+  <span className={`eq flex h-3.5 items-end gap-[2.5px] ${className}`} aria-hidden="true">
     {[0, 1, 2, 3].map((i) => (
       <span key={i} className="h-full w-[2.5px] rounded-full bg-[rgb(var(--accent))]" />
     ))}
@@ -123,6 +183,7 @@ const Island = ({ visible }: { visible: boolean }) => {
   const mount = useRef<HTMLDivElement>(null)
   const notified = useRef(-1)
   const accent = useAccent(s.index)
+  useBeat(root, s.status === 'playing', s.index)
 
   const playing = s.status === 'playing'
   const info = s.titles[s.index]
